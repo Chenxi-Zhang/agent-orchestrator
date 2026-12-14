@@ -965,7 +965,7 @@ vi.mock("./SessionInspector", async () => {
 					send review feedback
 				</button>
 				<AppLink href="https://github.com/acme/app/pull/7">open pr on github</AppLink>
-				{view === "files" ? filesView : null}
+				{view === "files" || view === "changes" ? filesView : null}
 				{view === "artifacts" ? (
 					<ArtifactsViewMock onRequestConsumed={onArtifactRequestConsumed} request={artifactRequest} />
 				) : null}
@@ -1451,7 +1451,7 @@ describe("SessionView", () => {
 
 		// Files opens on the checked-out branch's default review.
 		expect(useUiStore.getState().inspectorSessions["sess-1"]?.filesSelection).toBeUndefined();
-		expect(useUiStore.getState().inspectorSessions["sess-1"]?.view).toBe("files");
+		expect(useUiStore.getState().inspectorSessions["sess-1"]?.view).toBe("changes");
 		expect(screen.queryByText("artifacts view")).not.toBeInTheDocument();
 	});
 
@@ -6141,16 +6141,15 @@ describe("SessionView", () => {
 
 		act(() => appShortcutBus.emit({ id: "toggle-diff" }));
 		expect(inspectorOpen("sess-1")).toBe(true);
-		expect(useUiStore.getState().inspectorSessions["sess-1"]?.view).toBe("files");
+		expect(useUiStore.getState().inspectorSessions["sess-1"]?.view).toBe("changes");
 		expect(useUiStore.getState().inspectorSessions["sess-1"]?.filesChangedOnly ?? true).toBe(true);
 
 		act(() => appShortcutBus.emit({ id: "toggle-diff" }));
 		expect(inspectorOpen("sess-1")).toBe(false);
 	});
 
-	it("with the modular sidebar, the diff shortcut opens the Changes tab, also from the Files tab, and closes it on the next press", () => {
+	it("the diff shortcut opens the Changes tab, also from the Files tab, and closes it on the next press", () => {
 		act(() => {
-			useUiStore.setState({ developerMode: true, modularSidebar: true });
 			useUiStore.getState().setInspectorOpen("sess-1", true);
 			useUiStore.getState().setInspectorView("sess-1", "files");
 		});
@@ -6163,7 +6162,6 @@ describe("SessionView", () => {
 
 		act(() => appShortcutBus.emit({ id: "toggle-diff" }));
 		expect(inspectorOpen("sess-1")).toBe(false);
-		act(() => useUiStore.setState({ developerMode: false, modularSidebar: false }));
 	});
 
 	it("shows the changed-files diff, not the full tree, when the diff shortcut finds the Files view in full-tree mode", () => {
@@ -7996,13 +7994,13 @@ describe("SessionView", () => {
 		expect(inspectorButton()).toHaveAttribute("data-view", "summary");
 
 		fireEvent.click(screen.getByRole("button", { name: "open files" }));
-		expect(inspectorButton()).toHaveAttribute("data-view", "files");
+		expect(inspectorButton()).toHaveAttribute("data-view", "changes");
 
 		rerender(<SessionView sessionId="sess-2" />);
 		expect(inspectorButton()).toHaveAttribute("data-view", "summary");
 
 		rerender(<SessionView sessionId="sess-1" />);
-		expect(inspectorButton()).toHaveAttribute("data-view", "files");
+		expect(inspectorButton()).toHaveAttribute("data-view", "changes");
 	});
 
 	// Regression: the "initialized" marker used to live in a component-local
@@ -8016,12 +8014,12 @@ describe("SessionView", () => {
 		expect(inspectorButton()).toHaveAttribute("data-view", "summary");
 
 		fireEvent.click(screen.getByRole("button", { name: "open files" }));
-		expect(inspectorButton()).toHaveAttribute("data-view", "files");
+		expect(inspectorButton()).toHaveAttribute("data-view", "changes");
 
 		view.unmount();
 
 		render(<SessionView sessionId="sess-1" />);
-		expect(inspectorButton()).toHaveAttribute("data-view", "files");
+		expect(inspectorButton()).toHaveAttribute("data-view", "changes");
 	});
 
 	it("keeps Summary selected when preview content arrives with the async workspace response", () => {
