@@ -7,7 +7,7 @@ import { OrchestratorIdentitySaveContext, OrchestratorNameField } from "./projec
 import type { ProjectSettingsSaveState, ProjectSettingsSection as SettingsSection } from "./ProjectSettingsForm";
 import { deriveRepoHost, deriveRepoPath, IntakeFields, intakeNeedsRule } from "./IntakeFields";
 import { ProductExternalLink } from "./ProductExternalLink";
-import { AgentModelField, ProjectAttributionCommitTrailerToggle, ProjectAttributionPRFooterToggle, ProjectAutoReviewToggle, ProjectBrowserStartSelect, OrchestratorSummaryToggle, ProjectCoAuthorCommitsToggle, ProjectReviewQuestionToggle, ProjectPullRequestApprovalToggle, ProjectWorkersRequestReviewToggle } from "./settings/ProjectAgentRoleControls";
+import { AgentModelField, ProjectAttributionCommitTrailerToggle, ProjectAttributionPRFooterToggle, ProjectAutoReviewToggle, ProjectBrowserStartSelect, OrchestratorSummaryToggle, ProjectCoAuthorCommitsToggle, ProjectReviewQuestionToggle, ProjectWorkersRequestReviewToggle } from "./settings/ProjectAgentRoleControls";
 import { SettingsOptionMenu } from "./settings/SettingsOptionMenu";
 import { Button } from "./ui/button";
 
@@ -39,7 +39,6 @@ export type ProjectSettingsDraft = {
 	browserTemporary?: boolean;
 	/** Orchestrator V2: show the user a "While you were away" summary in the chat. */
 	digestEnabled?: boolean;
-	allowPullRequestApproval?: boolean;
 	/** Cloud-only: agent commits name the AO GitHub App as a co-author. */
 	coAuthorCommits?: boolean;
 	/** Local-only, Orchestrator attribution beta: add the Co-authored-by trailer to commits. */
@@ -87,7 +86,6 @@ type Capabilities = {
 	 * pull request settings get their own page.
 	 */
 	orchestrator?: boolean;
-	allowPullRequestApproval?: boolean | "locked";
 	coAuthorCommits?: boolean;
 	/** Shown while the Orchestrator attribution beta is on (Settings, Advanced). */
 	attribution?: boolean;
@@ -116,7 +114,7 @@ const roleFields: Record<ProjectSettingsRole, RoleFields> = {
 
 // Both persistence adapters render this page. Drafts, validation, autosave and
 // common controls live here so a UI change applies to local and Cloud projects.
-export function ProjectSettingsEditor({ initialValues, section, capabilities, details, workspaceRepos, repository, renderAgent, defaultReviewer = () => "", modelScope, modelHostId, defaultPermissions, cloudOrgId, reviewerWarning, autoReviewDescription, intakeDescription, save, onSaveState, saveUnchanged = false, disabled = false, intakeWarning, generalExtra, orchestratorExtra, repositories, objective, look, refreshOrchestratorDefaults = false }: {
+export function ProjectSettingsEditor({ initialValues, section, capabilities, details, workspaceRepos, repository, renderAgent, defaultReviewer = () => "", modelScope, modelHostId, defaultPermissions, cloudOrgId, reviewerWarning, autoReviewDescription, intakeDescription, save, onSaveState, saveUnchanged = false, disabled = false, intakeWarning, generalExtra, orchestratorExtra, pullRequestExtra, repositories, objective, look, refreshOrchestratorDefaults = false }: {
 	initialValues: ProjectSettingsDraft;
 	section: SettingsSection;
 	capabilities: Capabilities;
@@ -148,6 +146,8 @@ export function ProjectSettingsEditor({ initialValues, section, capabilities, de
 	generalExtra?: ReactNode;
 	/** The same for Orchestrator V2's General page. */
 	orchestratorExtra?: ReactNode;
+	/** A pull request row that saves on its own, not with the draft. */
+	pullRequestExtra?: ReactNode;
 	/** Orchestrator V2: the orchestrator's repositories, shown on General under its name. */
 	repositories?: ReactNode;
 	/** Orchestrator V2: its objective and how it works toward it, shown on General under its name. */
@@ -321,7 +321,7 @@ export function ProjectSettingsEditor({ initialValues, section, capabilities, de
 			{settingRow("autoReview", ["autoReview"], <ProjectAutoReviewToggle description={autoReviewDescription} checked={draft.autoReview} onCheckedChange={(autoReview) => patch({ autoReview })} />)}
 			{capabilities.orchestrator && draft.reviewQuestion !== undefined && settingRow("reviewQuestion", ["reviewQuestion"], <ProjectReviewQuestionToggle checked={draft.reviewQuestion} onCheckedChange={(reviewQuestion) => patch({ reviewQuestion })} />)}
 			{capabilities.workersRequestReview && settingRow("workersRequestReview", ["workersRequestReview"], <ProjectWorkersRequestReviewToggle checked={draft.workersRequestReview ?? false} onCheckedChange={(workersRequestReview) => patch({ workersRequestReview })} />)}
-			{capabilities.allowPullRequestApproval && settingRow("allowPullRequestApproval", ["allowPullRequestApproval"], <ProjectPullRequestApprovalToggle disabled={capabilities.allowPullRequestApproval === "locked"} checked={draft.allowPullRequestApproval ?? false} onCheckedChange={(allowPullRequestApproval) => patch({ allowPullRequestApproval })} />)}
+			{pullRequestExtra}
 			{capabilities.coAuthorCommits && settingRow("coAuthorCommits", ["coAuthorCommits"], <ProjectCoAuthorCommitsToggle checked={draft.coAuthorCommits ?? true} onCheckedChange={(coAuthorCommits) => patch({ coAuthorCommits })} />)}
 		</ProjectSettingsSection>
 		{capabilities.attribution && <ProjectSettingsSection title={t("settings.project.attribution")} grouped>
