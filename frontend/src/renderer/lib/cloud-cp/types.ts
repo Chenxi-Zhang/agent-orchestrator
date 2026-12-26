@@ -2131,35 +2131,7 @@ export interface CloudCpMovePreviewResponse {
 }
 
 /** POST /orgs/{orgId}/sessions/{sessionId}/move/export: the pushed branch, in the shape an AO daemon's move/import takes. */
-export interface CloudCpMoveExportResponse {
-	/** The export this answers. */
-	moveId?: string;
-	manifest: {
-		sourceSessionId: string;
-		sourceLabel: string;
-		repoKey: string;
-		branch: string;
-		tip: string;
-		wip: boolean;
-		harness: string;
-		model?: string;
-		displayName?: string;
-		/** The session's approval mode (in Chat, its last turn's); absent from a control plane that does not carry it. */
-		permissions?: "default" | "accept-edits" | "auto" | "bypass-permissions";
-		/** The interface the session was in; absent from an older control plane. */
-		interface?: "chat" | "terminal";
-		/** The GitHub issue intake started the session for, as owner/repo#N. */
-		issueId?: string;
-		/** URLs of the session's open pull requests. */
-		pullRequests?: string[];
-		repositories?: { repoKey: string; url: string; directory: string; main?: boolean; tip?: string; wip?: boolean }[];
-	};
-	handoffNote: string;
-	/** Base64 gzip, as move/import takes it. Absent for another agent or when none was captured. */
-	transcript?: { agentSessionId: string; projectDir: string; transcriptGzip: string; sidecarGzip?: string };
-	/** The session's artifact files, which are not on the branch. complete is false when the last changes may be missing. Listed because the client asks with copyArtifacts; absent from an older control plane or one that keeps no artifacts. */
-	artifacts?: { complete: boolean; files: { path: string; size: number; sha256: string; modifiedAt: string; registered: boolean }[] };
-}
+export type CloudCpMoveExportResponse = import("../../../../../packages/cloud-client/src/schema").components["schemas"]["SessionMoveExport"];
 
 /** A move export AO Cloud's worker is still on (202): ask again with moveId after retryAfterMs. */
 export interface CloudCpMoveExportRunning {
