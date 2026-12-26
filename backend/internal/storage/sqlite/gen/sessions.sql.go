@@ -268,7 +268,7 @@ SELECT id, project_id, num, issue_id, kind, harness,
     hibernated_at, stale_binary_since, stale_binary_version, stale_binary_launch, stale_binary_switch_failed_at,
     client_request_id, client_request_hash, client_request_committed,
     runtime_released_launch_id, import_source, role_agent, moved_to, move_conversation_placed, move_started,
-    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary
+    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary, move_effort_override
 FROM sessions WHERE id = ?
 `
 
@@ -366,6 +366,7 @@ type GetSessionRow struct {
 	StartedByUser                    int64
 	CloudOrigin                      string
 	BrowserTemporary                 int64
+	MoveEffortOverride               *bool
 }
 
 func (q *Queries) GetSession(ctx context.Context, id domain.SessionID) (GetSessionRow, error) {
@@ -465,6 +466,7 @@ func (q *Queries) GetSession(ctx context.Context, id domain.SessionID) (GetSessi
 		&i.StartedByUser,
 		&i.CloudOrigin,
 		&i.BrowserTemporary,
+		&i.MoveEffortOverride,
 	)
 	return i, err
 }
@@ -489,7 +491,7 @@ SELECT id, project_id, num, issue_id, kind, harness,
     hibernated_at, stale_binary_since, stale_binary_version, stale_binary_launch, stale_binary_switch_failed_at,
     client_request_id, client_request_hash, client_request_committed,
     runtime_released_launch_id, import_source, role_agent, moved_to, move_conversation_placed, move_started,
-    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary
+    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary, move_effort_override
 FROM sessions WHERE automation_run_id = ?
 `
 
@@ -587,6 +589,7 @@ type GetSessionByAutomationRunIDRow struct {
 	StartedByUser                    int64
 	CloudOrigin                      string
 	BrowserTemporary                 int64
+	MoveEffortOverride               *bool
 }
 
 func (q *Queries) GetSessionByAutomationRunID(ctx context.Context, automationRunID *domain.AutomationRunID) (GetSessionByAutomationRunIDRow, error) {
@@ -686,6 +689,7 @@ func (q *Queries) GetSessionByAutomationRunID(ctx context.Context, automationRun
 		&i.StartedByUser,
 		&i.CloudOrigin,
 		&i.BrowserTemporary,
+		&i.MoveEffortOverride,
 	)
 	return i, err
 }
@@ -718,7 +722,7 @@ INSERT INTO sessions (
     created_at, updated_at, is_pinned, pinned_at, auto_inject_review, auto_inject_ci,
     provision_state, provision_error, is_task_preparation, automation_run_id, automation_launch_completed,
     client_request_id, client_request_hash, import_source, display_name_explicit, role_agent,
-    parent_session_id, workspace_layout, started_by_user, cloud_origin, browser_temporary
+    parent_session_id, workspace_layout, started_by_user, cloud_origin, browser_temporary, move_effort_override
 ) VALUES (
     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
@@ -726,7 +730,7 @@ INSERT INTO sessions (
     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 )
 `
 
@@ -802,6 +806,7 @@ type InsertSessionParams struct {
 	StartedByUser                    int64
 	CloudOrigin                      string
 	BrowserTemporary                 int64
+	MoveEffortOverride               *bool
 }
 
 func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) error {
@@ -877,6 +882,7 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 		arg.StartedByUser,
 		arg.CloudOrigin,
 		arg.BrowserTemporary,
+		arg.MoveEffortOverride,
 	)
 	return err
 }
@@ -901,7 +907,7 @@ SELECT id, project_id, num, issue_id, kind, harness,
     hibernated_at, stale_binary_since, stale_binary_version, stale_binary_launch, stale_binary_switch_failed_at,
     client_request_id, client_request_hash, client_request_committed,
     runtime_released_launch_id, import_source, role_agent, moved_to, move_conversation_placed, move_started,
-    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary
+    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary, move_effort_override
 FROM sessions ORDER BY project_id, num
 `
 
@@ -999,6 +1005,7 @@ type ListAllSessionsRow struct {
 	StartedByUser                    int64
 	CloudOrigin                      string
 	BrowserTemporary                 int64
+	MoveEffortOverride               *bool
 }
 
 func (q *Queries) ListAllSessions(ctx context.Context) ([]ListAllSessionsRow, error) {
@@ -1104,6 +1111,7 @@ func (q *Queries) ListAllSessions(ctx context.Context) ([]ListAllSessionsRow, er
 			&i.StartedByUser,
 			&i.CloudOrigin,
 			&i.BrowserTemporary,
+			&i.MoveEffortOverride,
 		); err != nil {
 			return nil, err
 		}
@@ -1217,7 +1225,7 @@ SELECT id, project_id, num, issue_id, kind, harness,
     hibernated_at, stale_binary_since, stale_binary_version, stale_binary_launch, stale_binary_switch_failed_at,
     client_request_id, client_request_hash, client_request_committed,
     runtime_released_launch_id, import_source, role_agent, moved_to, move_conversation_placed, move_started,
-    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary
+    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary, move_effort_override
 FROM sessions WHERE is_terminated = 0 ORDER BY +project_id, num
 `
 
@@ -1315,6 +1323,7 @@ type ListLiveSessionsRow struct {
 	StartedByUser                    int64
 	CloudOrigin                      string
 	BrowserTemporary                 int64
+	MoveEffortOverride               *bool
 }
 
 // The unary + keeps SQLite on the live-row index; ordering by the project index reads every archived row.
@@ -1421,6 +1430,7 @@ func (q *Queries) ListLiveSessions(ctx context.Context) ([]ListLiveSessionsRow, 
 			&i.StartedByUser,
 			&i.CloudOrigin,
 			&i.BrowserTemporary,
+			&i.MoveEffortOverride,
 		); err != nil {
 			return nil, err
 		}
@@ -1625,7 +1635,7 @@ SELECT id, project_id, num, issue_id, kind, harness,
     hibernated_at, stale_binary_since, stale_binary_version, stale_binary_launch, stale_binary_switch_failed_at,
     client_request_id, client_request_hash, client_request_committed,
     runtime_released_launch_id, import_source, role_agent, moved_to, move_conversation_placed, move_started,
-    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary
+    parent_session_id, owner_id, owner_name, workspace_layout, identity_revision_told, engaged_at, started_by_user, cloud_origin, browser_temporary, move_effort_override
 FROM sessions WHERE project_id IS ? ORDER BY num
 `
 
@@ -1723,6 +1733,7 @@ type ListSessionsByProjectRow struct {
 	StartedByUser                    int64
 	CloudOrigin                      string
 	BrowserTemporary                 int64
+	MoveEffortOverride               *bool
 }
 
 func (q *Queries) ListSessionsByProject(ctx context.Context, projectID *domain.ProjectID) ([]ListSessionsByProjectRow, error) {
@@ -1828,6 +1839,7 @@ func (q *Queries) ListSessionsByProject(ctx context.Context, projectID *domain.P
 			&i.StartedByUser,
 			&i.CloudOrigin,
 			&i.BrowserTemporary,
+			&i.MoveEffortOverride,
 		); err != nil {
 			return nil, err
 		}
@@ -2031,7 +2043,7 @@ func (q *Queries) MarkSessionMoved(ctx context.Context, arg MarkSessionMovedPara
 
 const moveSessionHarness = `-- name: MoveSessionHarness :execrows
 UPDATE sessions SET
-    harness = ?1,
+    harness = ?1, move_effort_override = NULL,
     provider_conversation_id = ?2
 WHERE id = ?3
   AND harness = ?4
@@ -2949,6 +2961,10 @@ UPDATE sessions SET
     preview_url = ?, preview_revision = ?, terminate_on_pr_merge = ?,
     cleanup_generation = ?, browser_capability_verifier = ?,
     provider_conversation_id = ?, controller_generation = ?, model = ?, effort = ?, updated_at = ?,
+    move_effort_override = CASE
+        WHEN harness <> ? THEN NULL
+        WHEN move_effort_override IS NOT NULL AND effort <> ? THEN TRUE
+        ELSE move_effort_override END,
     is_pinned = ?, pinned_at = ?, auto_inject_review = ?, auto_inject_ci = ?,
     automation_launch_completed = ?
 WHERE id = ?
@@ -2998,6 +3014,8 @@ type UpdateSessionParams struct {
 	Model                            string
 	Effort                           string
 	UpdatedAt                        time.Time
+	Harness_2                        domain.AgentHarness
+	Effort_2                         string
 	IsPinned                         bool
 	PinnedAt                         sql.NullTime
 	AutoInjectReview                 bool
@@ -3053,6 +3071,8 @@ func (q *Queries) UpdateSession(ctx context.Context, arg UpdateSessionParams) er
 		arg.Model,
 		arg.Effort,
 		arg.UpdatedAt,
+		arg.Harness_2,
+		arg.Effort_2,
 		arg.IsPinned,
 		arg.PinnedAt,
 		arg.AutoInjectReview,
@@ -3092,7 +3112,7 @@ func (q *Queries) UpdateSessionArtifactOutput(ctx context.Context, arg UpdateSes
 
 const updateSessionEffort = `-- name: UpdateSessionEffort :execrows
 UPDATE sessions
-SET effort = ?1
+SET effort = ?1, move_effort_override = CASE WHEN move_effort_override IS NOT NULL THEN TRUE END
 WHERE id = ?2
 `
 
