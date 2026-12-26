@@ -2527,13 +2527,12 @@ export function CloudSessionChatSurface({
 	}, [steerClock, steerDeadline]);
 	// Choosing another agent only records the choice; the switch runs with the next message.
 	const cloudSwitch = useCloudAgentSwitch(session);
-	const [chosenSwitch, setChosenSwitch] = useState<PendingAgentSwitch>();
-	const pendingSwitch = chosenSwitch?.harness !== session.provider ? chosenSwitch : undefined;
-	// A pick whose agent the session now runs is done; one is dropped when another tab
-	// comes forward, so a message typed on coming back cannot go to an agent no longer meant.
+	const [chosenSwitch, setChosenSwitch] = useState<{ key: string; pick: PendingAgentSwitch }>();
+	const pendingSwitch = chosenSwitch?.key === settingsKey && chosenSwitch.pick.harness !== session.provider
+		? chosenSwitch.pick : undefined;
 	useEffect(() => {
-		if (chosenSwitch && (chosenSwitch.harness === session.provider || !chatInFront)) setChosenSwitch(undefined);
-	}, [chatInFront, chosenSwitch, session.provider]);
+		if (chosenSwitch && (!pendingSwitch || !chatInFront)) setChosenSwitch(undefined);
+	}, [chatInFront, chosenSwitch, pendingSwitch]);
 	const [switchError, setSwitchError] = useState<unknown>();
 	const [pickSessionId, setPickSessionId] = useState(session.id);
 	if (pickSessionId !== session.id) {
@@ -2546,7 +2545,7 @@ export function CloudSessionChatSurface({
 	}, [switchError]);
 	const startPickedSwitch = (pick: PendingAgentSwitch) => cloudSwitch.start(pick).then(
 		() => {
-			setChosenSwitch(undefined);
+			setChosenSwitch((current) => current?.pick === pick ? undefined : current);
 			if (!cloud) return;
 			const targetKey = `cloud-chat-settings:${cloud.orgId}:${session.id}:${pick.harness}`;
 			rememberAgentSwitchPick(targetKey, pick);
@@ -2555,7 +2554,7 @@ export function CloudSessionChatSurface({
 			setSelected((current) => current.key === targetKey ? { key: "", settings: {} } : current);
 		},
 		(error: unknown) => {
-			setChosenSwitch(undefined);
+			setChosenSwitch((current) => current?.pick === pick ? undefined : current);
 			throw error;
 		},
 	);
@@ -3118,13 +3117,13 @@ export function CloudSessionChatSurface({
 		cloudOrgId: cloud?.orgId,
 		agents: agentSwitchAllowed ? cloudSwitch.agents : [{ id: session.provider, label: agentLabel(session.provider) }],
 		pending: agentSwitchAllowed ? pendingSwitch : undefined,
-		onPendingChange: agentSwitchAllowed ? setChosenSwitch : () => undefined,
+		onPendingChange: agentSwitchAllowed ? (pick) => setChosenSwitch(pick && { key: settingsKey, pick }) : () => undefined,
 		// Switching is refused while the agent is working or a switch runs.
 		disabled: !agentSwitchAllowed || Boolean(activeTurn) || cloudSwitch.switching,
 		harnessView: "cloud",
 		pendingPermissionModes: sessionApprovalModes,
 		account,
-	}), [account, activeTurn, agentSwitchAllowed, cloud?.orgId, cloudSwitch.agents, cloudSwitch.switching, pendingSwitch, session.provider, session.workspaceId, sessionApprovalModes]);
+	}), [account, activeTurn, agentSwitchAllowed, cloud?.orgId, cloudSwitch.agents, cloudSwitch.switching, pendingSwitch, session.provider, session.workspaceId, sessionApprovalModes, settingsKey]);
 	const pickerModels = useMemo(() => [
 		...listedModels,
 		...(fallbackCatalog ? unavailableCloudModels(session.provider, fallbackCatalog) : [])
