@@ -226,7 +226,7 @@ function CloudHarnessPages({ agents, connections, focusAgentId, focusHandledRef,
 							{split ? null : <ChevronRight className="size-icon-md shrink-0 text-settings-muted" aria-hidden="true" />}
 						</Pressable>;
 					})}
-					{rows.length === 0 ? <p className="px-3 py-6 text-center text-sm text-settings-muted">{t("settings.harness.noResults")}</p> : null}
+					{rows.length === 0 ? <p className="px-3 py-6 text-center text-sm text-settings-muted">{t(listed.length === 0 ? "settings.harness.cloud.noneOffered" : "settings.harness.noResults")}</p> : null}
 				</div>
 			) : null}
 			{selected ? (
