@@ -8,7 +8,7 @@ import { Button } from "../ui/button";
 export interface UsageLimitNoticeProps {
 	usageLimit: ConversationUsageLimit;
 	onResume?: () => void;
-	/** The picked agent or model Resume carries on with now. The limited one's reset does not matter to it, so Resume is all that is offered. */
+	/** The agent or model to resume on immediately. Picking it leaves an armed retry in place. */
 	resumeOn?: string;
 	onAutoResumeChange?: (enabled: boolean) => void;
 	pending?: boolean;
@@ -49,9 +49,9 @@ export function UsageLimitNotice({
 	const ready = resetAt === undefined || now >= resetAt;
 	const actionError = error ?? usageLimit.resumeError;
 	const picked = Boolean(onResume && resumeOn);
-	const scheduled = usageLimit.autoResume && !picked;
+	const scheduled = usageLimit.autoResume;
 	const showResume = onResume && (picked || (resetAt === undefined && !scheduled));
-	const showAutoResume = onAutoResumeChange && !picked && (scheduled || (resetAt !== undefined && !ready));
+	const showAutoResume = onAutoResumeChange && (scheduled || (!picked && resetAt !== undefined && !ready));
 	const resetTime = resetAt === undefined || ready ? null : new Intl.DateTimeFormat(i18n.language,
 		resetAt - now < 86_400_000 ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }).format(resetAt);
 
