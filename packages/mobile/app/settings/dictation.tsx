@@ -18,6 +18,7 @@ import {
 	resolveRecognitionLocale,
 } from "../../lib/voice/deviceProvider";
 import {
+	desktopEngineReady,
 	saveDictationLanguage,
 	syncSharedDictationLanguage,
 	type RemoteDictationStatus,
@@ -73,6 +74,7 @@ export default function DictationSettingsScreen() {
 		return getResolvedLocaleInfo() ?? { locale: "en-US", source: "fallback" as const };
 	}, [preferred, supportedLocales]);
 
+	const usesDesktop = desktopEngineReady(remote);
 	const selectedDesktopModel = remote?.models.find((m) => m.id === remote.selected);
 	const options = useMemo<SettingsOption<string>[]>(() => {
 		const codes = new Set<string>(supportedLocales);
@@ -133,9 +135,11 @@ export default function DictationSettingsScreen() {
 			<SettingsForm testID="settings-dictation-form">
 				<SettingsSection
 					title="Active engines"
-					footer="Mobile uses the phone's system speech recognizer with the shared language setting. Streaming microphone audio to the desktop engine requires a native audio-capture build."
+					footer={usesDesktop
+						? "Your voice is sent to the paired desktop and transcribed there. If the desktop cannot be reached, this phone's recognizer is used."
+						: "This phone's recognizer is used until a paired desktop with a downloaded dictation model is reachable."}
 				>
-					<SettingsValueRow icon="device" label="This phone" value="Phone recognizer" testID="dictation-mobile-engine" />
+					<SettingsValueRow icon="device" label="This phone" value={usesDesktop ? "Desktop engine" : "Phone recognizer"} testID="dictation-mobile-engine" />
 					<SettingsValueRow icon="notPublished" label="Phone language" value={resolved.locale} wraps testID="dictation-resolved-locale" />
 					<SettingsValueRow icon="desktop" label="Paired desktop" value={desktopSummary} wraps testID="dictation-desktop-engine" />
 					{desktopLanguageNote ? (
