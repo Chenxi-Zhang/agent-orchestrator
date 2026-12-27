@@ -26267,6 +26267,8 @@ components:
         fetchedAt:
           format: date-time
           type: string
+        noPlanLimits:
+          type: boolean
         resetCredits:
           minimum: 0
           type:
@@ -26351,6 +26353,7 @@ components:
           - agy
           - opencode
           - grok
+          - perplexity
           type: string
         refreshing:
           type: boolean
@@ -42728,6 +42731,7 @@ components:
           - agy
           - opencode
           - grok
+          - perplexity
           type: string
         secret:
           type: string
@@ -42749,6 +42753,7 @@ components:
           - agy
           - opencode
           - grok
+          - perplexity
           type: string
         shellTerminal:
           $ref: '#/components/schemas/CodexAccountLoginTerminalResponse'
@@ -44077,6 +44082,7 @@ components:
           - agy
           - opencode
           - grok
+          - perplexity
           type: string
         windows:
           items:
