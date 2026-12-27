@@ -51,7 +51,7 @@ export function UsageLimitNotice({
 	const picked = Boolean(onResume && resumeOn);
 	const scheduled = usageLimit.autoResume;
 	const showResume = onResume && (picked || (resetAt === undefined && !scheduled));
-	const showAutoResume = onAutoResumeChange && (scheduled || (!picked && resetAt !== undefined && !ready));
+	const showAutoResume = onAutoResumeChange && (scheduled || (resetAt !== undefined && !ready));
 	const resetTime = resetAt === undefined || ready ? null : new Intl.DateTimeFormat(i18n.language,
 		resetAt - now < 86_400_000 ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }).format(resetAt);
 
