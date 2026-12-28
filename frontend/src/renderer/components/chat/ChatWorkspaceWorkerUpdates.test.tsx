@@ -1703,8 +1703,8 @@ describe("the V1 → V2 marker", () => {
 
 	it("draws the move to Orchestrator V2 as one switch line between the V1 history and what follows", () => {
 		renderOrchestrator(items());
-		const line = screen.getByRole("separator", { name: "Orchestrator V2 starts here" });
-		expect(screen.getAllByRole("separator", { name: /^Orchestrator V2 starts here/ })).toHaveLength(1);
+		const line = screen.getByRole("separator", { name: "Moved to Orchestrator V2" });
+		expect(screen.getAllByRole("separator", { name: /^Moved to Orchestrator V2/ })).toHaveLength(1);
 		expect(screen.queryByText("V1 → V2")).not.toBeInTheDocument();
 		expect(screen.getByText("Usage is fine.").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(line.compareDocumentPosition(screen.getByText("Shipping the fix.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1718,7 +1718,7 @@ describe("the V1 → V2 marker", () => {
 			{ ...reply("t3", 9, "Shipped."), sequence: 17 },
 		]);
 		expect(screen.queryByRole("separator", { name: "Switched back to Orchestrator" })).toBeNull();
-		expect(screen.getAllByRole("separator", { name: "Orchestrator V2 starts here" })).toHaveLength(1);
+		expect(screen.getAllByRole("separator", { name: "Juno moved to Orchestrator V2" })).toHaveLength(1);
 		expect(screen.getByText("Usage is fine.").closest(".chat-bubble")).toBeNull();
 		expect(screen.getByText("Shipped.").closest(".chat-bubble")).not.toBeNull();
 	});
@@ -1726,16 +1726,15 @@ describe("the V1 → V2 marker", () => {
 	it("keeps the original reply style when the only switches cancel each other", () => {
 		const back: ConversationActivity = { ...marker, id: "back", sequence: 11, detail: { event: "orchestrator.v1" } };
 		renderBotChat([...items().slice(0, 3), back]);
-		expect(screen.queryByRole("separator", { name: /^(Switched|Orchestrator V2)/ })).toBeNull();
+		expect(screen.queryByRole("separator", { name: /Orchestrator/ })).toBeNull();
 		expect(screen.getByText("Usage is fine.").closest(".chat-bubble")).toBeNull();
 	});
 
-	it("shows the bot's face, and keeps the bubbles of a bot's chat below the line", () => {
+	it("names the bot beside its face, and keeps the bubbles of a bot's chat below the line", () => {
 		renderBotChat(items());
-		const line = screen.getByRole("separator", { name: "Orchestrator V2 starts here" });
+		const line = screen.getByRole("separator", { name: "Juno moved to Orchestrator V2" });
 		expect(within(line).getByTestId("bot-face")).toBeInTheDocument();
-		// The line names Orchestrator V2, not the bot: its name is often the project's own.
-		expect(line).toHaveTextContent(/^Orchestrator V2 starts here$/);
+		expect(line).toHaveTextContent(/^Juno moved to Orchestrator V2$/);
 		// Above the line the V1 reply keeps its look; below it the reply is a bubble.
 		expect(screen.getByText("Usage is fine.").closest(".chat-bubble")).toBeNull();
 		expect(screen.getByText("Shipping the fix.").closest(".chat-bubble")).not.toBeNull();
@@ -1750,7 +1749,7 @@ describe("the V1 → V2 marker", () => {
 		]);
 		const stamps = [...document.querySelectorAll("[data-message-time-stamp]")];
 		expect(stamps).toHaveLength(1);
-		const line = screen.getByRole("separator", { name: "Orchestrator V2 starts here" });
+		const line = screen.getByRole("separator", { name: "Juno moved to Orchestrator V2" });
 		expect(line.compareDocumentPosition(stamps[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
@@ -1772,7 +1771,7 @@ describe("the V1 → V2 marker", () => {
 				</TooltipProvider>
 			</QueryClientProvider>,
 		);
-		const toBot = screen.getByRole("separator", { name: "Orchestrator V2 starts here" });
+		const toBot = screen.getByRole("separator", { name: "Juno moved to Orchestrator V2" });
 		const toOrchestrator = screen.getByRole("separator", { name: "Switched back to Orchestrator" });
 		// Only the stretch between the two lines is the bot's: bubbles there, the orchestrator's look around it.
 		expect(screen.getByText("Usage is fine.").closest(".chat-bubble")).toBeNull();
@@ -1790,7 +1789,7 @@ describe("the V1 → V2 marker", () => {
 			{ ...reply("t1", 1, "Usage is fine."), sequence: 11 },
 			{ ...automation("t2", 6, "What next?"), sequence: 12 }, { ...reply("t2", 6, "Shipping the fix."), sequence: 13 },
 		]);
-		const line = screen.getByRole("separator", { name: "Orchestrator V2 starts here" });
+		const line = screen.getByRole("separator", { name: "Juno moved to Orchestrator V2" });
 		expect(screen.getByText("Usage is fine.").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(screen.getByText("Usage is fine.").closest(".chat-bubble")).toBeNull();
 		expect(screen.getByText("Shipping the fix.").closest(".chat-bubble")).not.toBeNull();
@@ -1798,7 +1797,7 @@ describe("the V1 → V2 marker", () => {
 
 	it("opens the words of a line only seconds old, once, and not on one stamped ahead of this clock", async () => {
 		const withLine = (line: ConversationActivity) => items().map((item) => (item === marker ? line : item));
-		const reveal = () => screen.getByText("Orchestrator V2 starts here").closest(".grid");
+		const reveal = () => screen.getByText("Juno moved to Orchestrator V2").closest(".grid");
 		const fresh = { ...marker, id: "v2-fresh", createdAt: new Date(Date.now() - 1000).toISOString() };
 		const first = renderBotChat(withLine(fresh));
 		expect(reveal()).toHaveClass("grid-cols-[0fr]");
