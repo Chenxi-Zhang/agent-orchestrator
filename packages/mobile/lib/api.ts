@@ -699,8 +699,8 @@ async function req(cfg: ServerConfig, path: string, init?: RequestInit, timeoutM
 	const res = received!;
 	// Once per answered request, by the kind of connection it went over. Timeouts
 	// and network failures were reported above; a cancelled request never is.
-	reportRequestTimed(headersMs, transportOf(cfg.endpointKind), res.ok, startedIn);
-	if (!res.ok) {
+	reportRequestTimed(headersMs, transportOf(cfg.endpointKind), res.ok || res.status === 304, startedIn);
+	if (!res.ok && res.status !== 304) {
 		// The daemon returns a locked JSON envelope: { error, code, message, requestId }.
 		let detail = "";
 		let code: string | undefined;
@@ -1537,6 +1537,17 @@ function pollDelay(signal: AbortSignal | undefined): Promise<void> {
 	});
 }
 
+// iOS's URL cache never stores a response over 5% of its size, such as OpenCode's catalog.
+const HELD_CATALOGS = 32;
+const heldCatalogs = new Map<string, { etag: string; catalog: AgentModelCatalog }>();
+
+function holdCatalog(key: string, etag: string | null, catalog: AgentModelCatalog) {
+	heldCatalogs.delete(key);
+	if (!etag) return;
+	heldCatalogs.set(key, { etag, catalog });
+	if (heldCatalogs.size > HELD_CATALOGS) heldCatalogs.delete(heldCatalogs.keys().next().value!);
+}
+
 /**
  * Loads an agent's model catalog, re-reading while the daemon is still
  * discovering it. There is no attempt cap: the daemon bounds discovery (a
@@ -1546,9 +1557,13 @@ function pollDelay(signal: AbortSignal | undefined): Promise<void> {
  */
 export async function getAgentModels(cfg: ServerConfig, agent: string, projectId?: string, signal?: AbortSignal): Promise<AgentModelCatalog> {
 	const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+	const path = `${API}/agents/${encodeURIComponent(agent)}/models${query}`;
+	const key = `${httpBase(cfg)}${path}`;
 	for (;;) {
-		const res = await req(cfg, `${API}/agents/${encodeURIComponent(agent)}/models${query}`);
-		const catalog = await res.json() as AgentModelCatalog;
+		const held = heldCatalogs.get(key);
+		const res = await req(cfg, path, held ? { headers: { "If-None-Match": held.etag } } : undefined);
+		const catalog = res.status === 304 && held ? held.catalog : await res.json() as AgentModelCatalog;
+		holdCatalog(key, res.headers.get("etag"), catalog);
 		// Queued is discovery too: answering then hands back an empty list that
 		// a menu would show as "default only", with nothing coming to replace it.
 		const discovering = (catalog?.refreshState === "refreshing" || catalog?.refreshState === "queued") && !catalog.models?.length;
