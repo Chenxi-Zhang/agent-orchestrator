@@ -1626,11 +1626,11 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 	// self-serve org; any other org has no plans and lands on general settings.
 	useEffect(
 		() => aoBridge.app.onOpenSettingsShortcut((section) => {
-			const billing = section === "billing" && cachedCloudBillingMode(queryClient) === "self_serve";
+			const billing = section === "billing" && cachedCloudBillingMode(queryClient, cloudBaseUrl, cloudUserId, cloudOrg?.id) === "self_serve";
 			if (billing) noteUpgradeSource("checkout_return");
 			useUiStore.getState().openGlobalSettings(billing ? "billing" : undefined);
 		}),
-		[queryClient],
+		[cloudBaseUrl, cloudUserId, cloudOrg?.id, queryClient],
 	);
 
 	// ao-app://sessions/… deep links from external tools. The raw URL is
