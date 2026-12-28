@@ -3363,7 +3363,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Speculatively create the next task's worktree */
+        /** Prepare the next task's worktree or list its base files */
         post: operations["prepareTask"];
         delete?: never;
         options?: never;
@@ -12998,6 +12998,8 @@ export interface components {
             path: string;
         };
         PrepareTaskResponse: {
+            filePaths?: string[];
+            filePathsTruncated?: boolean;
             ok: boolean;
             taskPreparation?: string;
         };
