@@ -30,7 +30,8 @@ func CommandMayChangePR(command string) bool {
 // Only match the start of an actual shell call. A separator inside a quoted
 // argument or a here-document must not turn printed examples into ownership.
 var prCreatingCommand = regexp.MustCompile(
-	`^(?:(?:command|exec|env|noglob)\s+|[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)*` +
+	`^(?:(?:\S*/)?(?:ba|z|da|fi)?sh\s+-l?c\s+['"]\s*)?` +
+		`(?:(?:command|exec|env|noglob)\s+|[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)*` +
 		`(?:\S*[/\\])?(?:` + ghPR + `|glab(?:\.exe)?` + repoFlag + `\s+mr)\s+(?:create|new)(?:\s|$)`)
 
 func createsPR(command string) bool {
