@@ -2564,12 +2564,14 @@ export function CloudSessionChatSurface({
 	const agentSignedOut = agentAccounts
 		? bound?.validationState === "invalid"
 		: identityConfirmed && providerConnections.isSuccess && !connection;
+	const projectEvents = useCallback((events: CloudCpClientEvent[], partial: boolean) =>
+		toSnapshot(session, chatControls.branchesUnknown ? [] : withEndedTurns(events, activeEndedTurns(endedTurns[session.id])), me, {
+			partial, branches: chatControls.branches, editable: chatControls.editable,
+			sentIds: log.sentIds, wakingTurnIds: log.wakingTurnIds, now: steerNow,
+		}), [chatControls.branches, chatControls.branchesUnknown, chatControls.editable, endedTurns, log, me, session, steerNow]);
 	const snapshot = useMemo(() => {
 		// While the shown branch is unknown the conversation waits rather than showing every branch's turns.
-		const projected = toSnapshot(session, chatControls.branchesUnknown ? [] : withEndedTurns(log.events, activeEndedTurns(endedTurns[session.id])), me, {
-			partial: history?.hasOlder || Boolean(fallbackEvents), branches: chatControls.branches, editable: chatControls.editable,
-			sentIds: log.sentIds, wakingTurnIds: log.wakingTurnIds, now: steerNow,
-		});
+		const projected = projectEvents(log.events, history?.hasOlder || Boolean(fallbackEvents));
 		// A failed Setup is reported by the checklist while the start is failed, as a
 		// failed local start does; once a retry passes, only the Setup that passed stays.
 		const failedSetupDropped = withoutFailedSetupAttempts(projected.items, startFailed);
@@ -2577,7 +2579,7 @@ export function CloudSessionChatSurface({
 		// No agent runs until a retry prepares the workspace, as a failed local start reports.
 		const controller = startStopped ? { ...projected.controller, state: "stopped" as const } : projected.controller;
 		return withCloudLoginRefusal({ ...projected, items, controller, settings: { ...shownSettings, approvalMode: shownApprovalMode } }, agentSignedOut);
-	}, [agentSignedOut, chatControls.branches, chatControls.branchesUnknown, chatControls.editable, endedTurns, fallbackEvents, history?.hasOlder, log, me, runningSwitch, session, shownSettings, shownApprovalMode, startFailed, startStopped, steerNow]);
+	}, [agentSignedOut, fallbackEvents, history?.hasOlder, log, projectEvents, runningSwitch, shownSettings, shownApprovalMode, startFailed, startStopped]);
 	// A queued message steered into the running turn (the queue's Steer). The
 	// control plane records the request and its outcome on the queued turn's
 	// events, so the chat reads them back after a remount: the message shows as
@@ -2588,6 +2590,7 @@ export function CloudSessionChatSurface({
 	// An orchestrator's chat shows only what its filter keeps (Orchestrator V2).
 	// A reply with quotes steers as a message steered in from the queue, which needs queued-steer.
 	const sinceMove = useMemo(() => (movedAt ? chatSinceMove(snapshot.items, movedAt) : undefined), [movedAt, snapshot.items]);
+	const hasOlder = history?.hasOlder && !sinceMove && !arrival;
 	const shownSnapshot = useMemo(() => {
 		const steerable = queuedSteerOffered ? { ...snapshot, supportsSteerExcerpts: true } : snapshot;
 		if (arrival) return { ...steerable, items: [] };
@@ -3516,7 +3519,21 @@ export function CloudSessionChatSurface({
 			// wait for the read. A read that found only session and pull request
 			// updates is still pending while it reads back to a message (readingBack).
 			historyPending={historyPending}
-			hasOlder={history?.hasOlder && !sinceMove && !arrival}
+			cloudFind={{
+				generation: history?.generation,
+				before: hasOlder ? history.nextBefore : undefined,
+				pending: chatControls.branchesUnknown || (!eventsQuery.data && !eventsQuery.isError),
+				failed: eventsQuery.isError,
+				reload: eventsQuery.refetch,
+				read: (before, signal) => client.listChatEvents(cloud!.orgId, session.id, { before, limit: 500 }, { signal }),
+				project: (older, partial) => {
+					const page = projectEvents(mergeCloudEvents(older, log.events), partial);
+					if (arrival) return { ...page, items: [] };
+					const items = movedAt ? chatSinceMove(page.items, movedAt) ?? page.items : page.items;
+					return itemFilter ? { ...page, items: itemFilter(items) } : page;
+				},
+			}}
+			hasOlder={hasOlder}
 			loadingOlder={history?.loadingOlder}
 			onLoadOlder={onLoadOlder}
 			localEchos={openingEchos}
