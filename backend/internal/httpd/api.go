@@ -262,6 +262,7 @@ type API struct {
 	settings      *controllers.SettingsController
 	dev           *controllers.DevController
 	devices       *controllers.DevicesController
+	deviceTests   *controllers.DeviceTestsController
 	storage       *controllers.StorageController
 	browser       *controllers.BrowserController
 	panes         *controllers.PanesController
@@ -355,6 +356,7 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 		dev:           &controllers.DevController{Import: deps.DevImport},
 		browser:       &controllers.BrowserController{Svc: deps.Browser, Chrome: deps.BrowserChrome},
 		devices:       &controllers.DevicesController{Svc: deps.Devices, Sessions: deps.Sessions, Capabilities: deps.SessionCapabilities},
+		deviceTests:   &controllers.DeviceTestsController{},
 		storage:       &controllers.StorageController{Svc: deps.Storage},
 		panes:         &controllers.PanesController{Svc: deps.Panes, Terminals: deps.PaneTerminals, Sessions: deps.Sessions, Capabilities: deps.SessionCapabilities},
 		cloudSuggest:  &controllers.CloudSuggestionsController{Svc: deps.CloudSuggestions, Sessions: deps.Sessions, Capabilities: deps.SessionCapabilities},
@@ -637,6 +639,7 @@ func (a *API) Register(root chi.Router) {
 			a.dev.Register(r)
 			a.browser.Register(r)
 			a.devices.Register(r)
+			a.deviceTests.Register(r)
 			a.storage.Register(r)
 			a.panes.Register(r)
 			a.cloudSuggest.Register(r)
