@@ -11,7 +11,6 @@
  */
 
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { isCloudAgent } from "../../../../packages/shared/cloud/agents";
 import type { CloudHarness } from "../components/settings/CloudHarnessLoginPanel";
 import { CloudCpError, type CloudCpAgentProfileEntry } from "../lib/cloud-cp";
 import { CLOUD_AGENT_PROVIDERS } from "../lib/cloud-agents";
@@ -30,6 +29,10 @@ const cloudAgentsQueryKey = ["cloud-agents"] as const;
 
 const BUILT_IN_LIST: CloudAgentList = { agents: CLOUD_AGENT_PROVIDERS, notReady: {} };
 
+function isKnownAgent(id: string): id is CloudHarness {
+	return (CLOUD_AGENT_PROVIDERS as readonly string[]).includes(id);
+}
+
 function onlySignedOut({ installation, authentication }: CloudCpAgentProfileEntry["availability"]): boolean {
 	return authentication === "unauthorized" && installation !== "not_installed";
 }
@@ -38,7 +41,7 @@ export function offeredCloudAgents(profiles: readonly CloudCpAgentProfileEntry[]
 	const agents: CloudHarness[] = [];
 	const notReady: Partial<Record<CloudHarness, { signedOut: boolean; reason: string }>> = {};
 	for (const { id, availability } of profiles) {
-		if (!isCloudAgent(id) || agents.includes(id)) continue;
+		if (!isKnownAgent(id) || agents.includes(id)) continue;
 		if (availability?.organizationPolicy === "denied") continue;
 		agents.push(id);
 		if (availability?.available === false) notReady[id] = { signedOut: onlySignedOut(availability), reason: availability.reason ?? "" };
@@ -65,7 +68,7 @@ export function refreshCloudAgents(queryClient: QueryClient, baseUrl: string, us
 }
 
 export function useCloudAgents(orgId: string | undefined): (CloudAgentList | { agents: undefined; notReady?: undefined }) & { error: unknown } {
-	const { client, ready, baseUrl, userId } = useCloudCp();
+	const { client, ready, baseUrl, userId } = useCloudCp(true, { bindAccount: true });
 	const queryClient = useQueryClient();
 	const queryKey = [...cloudAgentsQueryKey, baseUrl, userId, orgId];
 	const query = useQuery({

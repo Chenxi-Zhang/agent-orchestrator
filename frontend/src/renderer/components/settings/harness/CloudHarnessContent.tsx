@@ -16,7 +16,6 @@ import { agentLabel, type AgentId } from "../../../lib/agent-options";
 import { CLOUD_AGENT_PROVIDERS, cloudAgentOffered, connectedCredentialType, isCloudHarnessConnected } from "../../../lib/cloud-agents";
 import { cloudMeQueryKey } from "../../../lib/cloud-offering";
 import { cn } from "../../../lib/utils";
-import { isCloudAgent } from "../../../../../../packages/shared/cloud/agents";
 import { AgentAvatar } from "../../AgentAvatar";
 import { Button } from "../../ui/button";
 import { Pressable } from "../../ui/pressable";
@@ -111,6 +110,9 @@ function CloudHarnessPages({ agents, notReady, connections, focusAgentId, focusH
 	const unresolved = (agentId: CloudHarness) => source === undefined && !offered(agentId) && !loginOpen(agentId);
 	const targetAgentId = listed.find((agentId) => agentId === focusAgentId);
 	const [focusMissing, setFocusMissing] = useState(false);
+	// Whether Cloud offers a listed agent may still be loading: the request waits for that answer, unless a login opens first.
+	const focusUnknown = !targetAgentId && source === undefined && agents.some((agentId) => agentId === focusAgentId);
+	const focusPending = focusUnknown && !offeringFailed && !loginAgent && !pendingLoginAgent;
 	// A harness with its login open stays listed, as on the local side, so a
 	// search never closes a login (and abandons a browser sign-in) mid-way.
 	const rows = listed.filter((agentId) =>
@@ -146,11 +148,11 @@ function CloudHarnessPages({ agents, notReady, connections, focusAgentId, focusH
 	useEffect(() => () => onDetailChange?.(false), [onDetailChange]);
 
 	useEffect(() => {
-		if (focusHandledRef.current || !focusAgentId) return;
+		if (focusHandledRef.current || !focusAgentId || focusPending) return;
 		focusHandledRef.current = true;
 		if (!targetAgentId) {
 			// Used up here: opening it once a later list has it could cancel a login started meanwhile.
-			setFocusMissing(isCloudAgent(focusAgentId));
+			setFocusMissing(!focusUnknown && (CLOUD_AGENT_PROVIDERS as readonly string[]).includes(focusAgentId));
 			return;
 		}
 		focusPrimaryActionRef.current = true;
@@ -158,7 +160,7 @@ function CloudHarnessPages({ agents, notReady, connections, focusAgentId, focusH
 		setHighlightedAgentId(targetAgentId);
 		const timer = window.setTimeout(() => setHighlightedAgentId(null), FOCUS_HIGHLIGHT_MS);
 		return () => window.clearTimeout(timer);
-	}, [focusAgentId, targetAgentId]);
+	}, [focusAgentId, focusPending, focusUnknown, targetAgentId]);
 	useEffect(() => {
 		if (!focusPrimaryActionRef.current || !selectedAgentId) return;
 		const detail = detailRef.current;
@@ -242,7 +244,7 @@ function CloudHarnessPages({ agents, notReady, connections, focusAgentId, focusH
 									: "hover:bg-(--color-interactive-hover)",
 							)}
 							data-agent={agentId}
-							onClick={() => { setFocusMissing(false); openDetail(agentId); }}
+							onClick={() => { focusHandledRef.current = true; setFocusMissing(false); openDetail(agentId); }}
 						>
 							<span id={statusId} className="sr-only">{problemLabel ? `${problemLabel} ${problem?.reason ?? ""}`.trim() : t(loggedIn ? "settings.harness.loggedIn" : onEndpoint ? "settings.harness.cloudEndpointReady" : "settings.harness.cloudNotConnected")}</span>
 							{/* Harnesses with no Cloud login or endpoint stay in place but recede, like uninstalled local ones. */}
