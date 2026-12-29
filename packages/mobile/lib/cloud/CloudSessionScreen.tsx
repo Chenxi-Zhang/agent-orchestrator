@@ -570,10 +570,10 @@ export function CloudSessionScreen({ sessionId, orgId: routeOrgId, justMade = fa
 		// before the switched session is read, is the new agent's too.
 		const afterSwitch = Boolean(pendingSwitch) || Boolean(agentSwitchRunning) || Boolean(switchedTo);
 		if (pendingSwitch) await startAgentSwitch(pendingSwitch);
-		await sendMessage(text, attachmentIds, { ...leaseGrant(leaseRef.current), plan, ...(afterSwitch ? { afterSwitch } : {}), ...(excerpts?.[0] ? { excerpt: excerpts[0] } : {}), ...(mentions.length ? { mentions } : {}) });
+		await sendMessage(text, attachmentIds, { ...leaseGrant(leaseRef.current), pressed: { plan: Boolean(plan), harness }, ...(afterSwitch ? { afterSwitch } : {}), ...(excerpts?.[0] ? { excerpt: excerpts[0] } : {}), ...(mentions.length ? { mentions } : {}) });
 		leaseRef.current.sent();
 		return `${Date.now()}`;
-	}, [agentSwitchRunning, attachmentLimit, bots, client, orgId, pendingSwitch, plan, sendMessage, sessionId, startAgentSwitch, switchedTo]);
+	}, [agentSwitchRunning, attachmentLimit, bots, client, harness, orgId, pendingSwitch, plan, sendMessage, sessionId, startAgentSwitch, switchedTo]);
 	// Each message from the composer counts once, delivered or not (messagesSent.ts).
 	const send = useCallback(
 		(...args: Parameters<typeof sendUntracked>) => trackMessageSent("chat", () => sendUntracked(...args)),
