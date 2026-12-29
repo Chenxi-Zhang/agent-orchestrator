@@ -3033,6 +3033,9 @@ func (c *Controller) drainLockedWithOptions(ctx context.Context, allowDispatch b
 	if checkEndpointRefresh && handoff == controllerHandoffNone && c.requestEndpointRefreshLocked(allowDispatch) {
 		return nil
 	}
+	if ended, ok := c.conv.(ports.ChatEndedProvider); ok && ended.ProviderEnded() {
+		return nil
+	}
 	if !allowDispatch || c.waitingForResume(ctx) {
 		return nil
 	}
