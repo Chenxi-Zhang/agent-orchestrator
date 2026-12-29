@@ -16,6 +16,10 @@ export function namesCloudModel(agent: string, id: string): boolean {
 	return isConcreteModelID(id) || (agent === "grok" && id === "default");
 }
 
+export function cloudEffortUnavailable(model: { efforts?: readonly string[] } | undefined, effort?: string): boolean {
+	return Boolean(effort && effort !== "default" && model?.efforts && !model.efforts.includes(effort));
+}
+
 /** Why the control plane gave a cloud task no model list. */
 export type CloudModelCatalogGap = "legacy" | "unavailable" | "failed";
 
