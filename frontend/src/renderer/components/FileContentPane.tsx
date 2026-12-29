@@ -105,6 +105,7 @@ export function FileContentPane({
 	initialRequestKey = 0,
 	commitSha,
 	onDirtyChange,
+	onUnsavedPath,
 	onEdit,
 	onSaveReady,
 	onInitialLineConsumed,
@@ -135,6 +136,7 @@ export function FileContentPane({
 	initialRequestKey?: number;
 	commitSha?: string;
 	onDirtyChange?: (dirty: boolean) => void;
+	onUnsavedPath?: (path: string | null) => void;
 	onEdit?: () => void;
 	onSaveReady?: (save: SaveFileEdit | null) => void;
 	onInitialLineConsumed?: (requestKey: number) => void;
@@ -337,6 +339,10 @@ export function FileContentPane({
 		onDirtyChange?.(hasUnsavedChanges);
 	}, [hasUnsavedChanges, onDirtyChange]);
 	useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+	useEffect(() => {
+		onUnsavedPath?.(hasUnsavedChanges ? path : null);
+	}, [hasUnsavedChanges, onUnsavedPath, path]);
+	useEffect(() => () => onUnsavedPath?.(null), [onUnsavedPath]);
 	const mainViewVisible = useMainViewVisible();
 	const saveEditing = useCallback(async (): Promise<true | CloudErrorCopy> => {
 		const detail = query.data;
