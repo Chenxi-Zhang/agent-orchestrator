@@ -515,6 +515,11 @@ func (c *Controller) waitOperationsIdle(ctx context.Context) error {
 	}
 }
 
+func providerEnded(conv ports.ChatConversation) bool {
+	ended, ok := conv.(ports.ChatEndedProvider)
+	return ok && ended.ProviderEnded()
+}
+
 func (c *Controller) needsEndpointRefresh() bool {
 	if c.reviewID != "" || c.endpointRefresh == nil {
 		return false
@@ -3036,7 +3041,7 @@ func (c *Controller) drainLockedWithOptions(ctx context.Context, allowDispatch b
 	if checkEndpointRefresh && handoff == controllerHandoffNone && c.requestEndpointRefreshLocked(allowDispatch) {
 		return nil
 	}
-	if ended, ok := c.conv.(ports.ChatEndedProvider); ok && ended.ProviderEnded() {
+	if providerEnded(c.conv) {
 		return nil
 	}
 	if !allowDispatch || c.waitingForResume(ctx) {
