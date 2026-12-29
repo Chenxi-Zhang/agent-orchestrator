@@ -41609,6 +41609,8 @@ export interface operations {
                 raw?: boolean;
                 /** @description With source=artifact, serve this saved version of the file instead of its current content. */
                 artifactVersion?: number;
+                /** @description For a PNG, JPEG, GIF or WebP image larger than this many pixels on its longer side, a copy scaled to fit, between 64 and 1024. Other files, and images that already fit, are served as they are. */
+                thumb?: number;
             };
             header?: never;
             path: {
@@ -41666,6 +41668,8 @@ export interface operations {
                 raw?: boolean;
                 /** @description With source=artifact, serve this saved version of the file instead of its current content. */
                 artifactVersion?: number;
+                /** @description For a PNG, JPEG, GIF or WebP image larger than this many pixels on its longer side, a copy scaled to fit, between 64 and 1024. Other files, and images that already fit, are served as they are. */
+                thumb?: number;
             };
             header?: never;
             path: {
