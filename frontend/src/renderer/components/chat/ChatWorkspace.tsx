@@ -5978,7 +5978,7 @@ export function Timeline({
 		const reports = workerUpdateIndex?.latest;
 		const items = withLaunchHarness(reports ? withSpawnedSessions(carried, reports, subagentSessions) : carried, find.gapBeforeSequence);
 		const pendingTurns = new Set(snapshot.turns.filter((turn) => turn.agentPending).map((turn) => turn.id));
-		const visible = withResponseSwitches(withoutRepeatedTerminations(groupByTurn({ ...snapshot, items }, { controllerStopped, movedReports: batchedReports.moved, undrawnTurns: new Set([...hiddenTurns, ...(daemonTurns ?? wakeTurnIds ?? [])]) })
+		const visible = withResponseSwitches(withoutRepeatedTerminations(groupByTurn({ ...snapshot, items }, { controllerStopped, movedReports: batchedReports.moved, locations, undrawnTurns: new Set([...hiddenTurns, ...(daemonTurns ?? wakeTurnIds ?? [])]) })
 			.filter((group) => !group.turnId || !hiddenTurns.has(group.turnId))), snapshot);
 		// The user's own queued prompts sit in the dock, so feedback queued around one still merges.
 		// After the live labels are set, since a label takes the live row a compaction would show on.
@@ -6064,7 +6064,7 @@ export function Timeline({
 		const folded = foldBackground(cleaned, workerUpdateIndex, endedSpawns, new Set(snapshot.turns.map((turn) => turn.id)), runKeys.current, batchedReports.under, find.gapBeforeSequence, queued);
 		runKeys.current = new Map(folded.flatMap((group) => group.folded ? group.folded.members.map((member) => [member.key, group.key] as const) : []));
 		return { listed: folded, every };
-	}, [batchedReports, collapseEmptyTurns, controllerStopped, editingQueuedTurnId, endedSpawns, find.gapBeforeSequence, hideWakeTurns, openingPending, openingStartedAt, openingStartupLabel, openingTurnId, pendingTurnLabel, queued, queuedInline, queuedWaits, snapshot, wakeTurnIds, subagentSessions, timelineItems, workerUpdateIndex, workerUpdates]);
+	}, [batchedReports, collapseEmptyTurns, controllerStopped, editingQueuedTurnId, endedSpawns, find.gapBeforeSequence, hideWakeTurns, locations, openingPending, openingStartedAt, openingStartupLabel, openingTurnId, pendingTurnLabel, queued, queuedInline, queuedWaits, snapshot, wakeTurnIds, subagentSessions, timelineItems, workerUpdateIndex, workerUpdates]);
 	const { visibleGroups, tailBot } = useMemo(() => {
 		const collapsed = collapseEmptyModeSwitches(grouped.listed);
 		const sharing = drawsBubbles ? collapsed.visibleGroups : withOneLiveRow(collapsed.visibleGroups, hideWakeTurns);
@@ -10644,14 +10644,27 @@ const sentEcho = (item: ConversationItem) =>
  * daemon refuses to roll back a turn it still holds open; the stopped banner's
  * Resume and Open shell are the way on.
  */
-function groupByTurn(snapshot: ConversationSnapshot, { controllerStopped = false, movedReports, undrawnTurns }: { controllerStopped?: boolean; movedReports?: ReadonlySet<string>; undrawnTurns?: ReadonlySet<string> } = {}): TimelineGroup[] {
+function groupByTurn(snapshot: ConversationSnapshot, { controllerStopped = false, movedReports, undrawnTurns, locations }: {
+	controllerStopped?: boolean;
+	movedReports?: ReadonlySet<string>;
+	undrawnTurns?: ReadonlySet<string>;
+	locations?: ReadonlyMap<string, AnswerLocation>;
+} = {}): TimelineGroup[] {
 	const byTurn = new Map(snapshot.turns.map((turn) => [turn.id, turn]));
 	const groups: TimelineGroup[] = [];
 	const groupForTurn = new Map<string, TimelineGroup>();
+	const steeredQuestions = new Set<ConversationItem>();
 
 	let previousTurnId: string | undefined;
 	for (const item of snapshot.items) {
-		const ownTurnId = carriedInto.get(item) ?? item.turnId;
+		let ownTurnId = carriedInto.get(item) ?? item.turnId;
+		if (!ownTurnId && item.kind === "activity" && item.detail?.askedInTurnId) {
+			const answer = deliveredAnswer(item, locations);
+			if (answer?.kind === "activity" && answer.turnId === item.detail.askedInTurnId) {
+				ownTurnId = answer.turnId;
+				steeredQuestions.add(item);
+			}
+		}
 		const turnId = ownTurnId ?? (previousTurnId && !undrawnTurns?.has(previousTurnId) && landedInTurn(item, byTurn.get(previousTurnId)) ? previousTurnId : undefined);
 		previousTurnId = turnId;
 		if (turnId === undefined) {
@@ -10827,7 +10840,7 @@ function groupByTurn(snapshot: ConversationSnapshot, { controllerStopped = false
 	const { placed, hosts, waiting } = reportsWhereTheyArrived(groups, byTurn, movedReports);
 	const beside = turnsBeside(placed, byTurn);
 	for (const [host, reports] of hosts) beside.set(host, [...(beside.get(host) ?? []), ...reports].sort((a, b) => a.anchor - b.anchor));
-	const split = [...placed.flatMap((group) => splitTurn(group, beside.get(group) ?? [], conversation?.stepIds)), ...waiting];
+	const split = [...placed.flatMap((group) => splitTurn(group, beside.get(group) ?? [], steeredQuestions, conversation?.stepIds)), ...waiting];
 	if (!conversation) return inDrawOrder(split, placed, byTurn);
 	const segments = split.map((segment) => withSubagentSteps(segment, conversation));
 	const childChanges = childTurnChanges(segments, conversation);
@@ -11176,6 +11189,7 @@ function hasVisibleWorkItem(item: ConversationItem, hiddenStepIds?: ReadonlySet<
 function splitTurn(
 	group: TimelineGroup,
 	beside: readonly TimelineGroup[],
+	steeredQuestions: ReadonlySet<ConversationItem>,
 	hiddenStepIds?: ReadonlySet<string>,
 ): TimelineGroup[] {
 	const startedBetween = (from: number, to: number) => beside.findLast((turn) => turn.anchor > from && turn.anchor < to);
@@ -11186,7 +11200,7 @@ function splitTurn(
 	for (let index = 0; index < group.items.length; index += 1) {
 		const item = group.items[index]!;
 		if (index > 0) {
-			if (item.kind === "activity" && isSteer(item) && !item.detail?.senderSessionId && segmentHasWork) {
+			if (segmentHasWork && item.kind === "activity" && ((isSteer(item) && !item.detail?.senderSessionId) || steeredQuestions.has(item))) {
 				cuts.push({ index, key: `steer:${item.id}`, startedAt: item.createdAt, anchor: item.sequence });
 				segmentHasWork = false;
 				continue;
