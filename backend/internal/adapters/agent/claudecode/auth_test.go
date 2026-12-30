@@ -885,6 +885,7 @@ echo '{"type":"control_response","response":{"request_id":"ao-models","subtype":
 	if calls, _ := os.ReadFile(filepath.Join(dir, "calls")); string(calls) != "auth\n" {
 		t.Fatal("launch started an extra Claude process")
 	}
+	InvalidateAuthCache()
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
@@ -900,7 +901,7 @@ echo '{"type":"control_response","response":{"request_id":"ao-models","subtype":
 	}
 	wg.Wait()
 	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
-	if err != nil || string(calls) != "auth\n--print\n" {
+	if err != nil || string(calls) != "auth\nauth\n--print\n" {
 		t.Fatalf("calls=%q err=%v", calls, err)
 	}
 }
