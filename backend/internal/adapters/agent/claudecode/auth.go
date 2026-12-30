@@ -125,9 +125,7 @@ func (p *Plugin) AuthStatusWithDiagnostics(ctx context.Context) (ports.AgentAuth
 func (p *Plugin) AuthStatusForRuntime(ctx context.Context, dataDir string) (ports.AgentAuthStatus, domain.AgentAccountIdentity, []domain.AgentAuthDiagnostic, error) {
 	// What the caller holds back from Claude Code's sessions (an Anthropic key
 	// AO exported to the daemon for another harness) is held back first, in
-	// the order a session launch applies it: the credential AO adds is then
-	// chosen against the environment a session really has, so a blanked key
-	// no longer reads as Claude Code's own login and hides the cloud token.
+	// the order a session launch applies it.
 	env := make(map[string]string)
 	for name, value := range ports.AuthEnvironmentOverrides(ctx) {
 		env[name] = value

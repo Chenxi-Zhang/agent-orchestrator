@@ -331,6 +331,9 @@ func Run(buildVersion string, taskStatus controllers.TaskStatusFunc) (retErr err
 	}
 	steps.done(stepLockWait)
 	openLogFile(cfg.DataDir)
+	if err := os.Remove(filepath.Join(cfg.DataDir, "harnesses", "claude-code", "oauth-token")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Warn("remove old Claude Cloud login", "err", err)
+	}
 	defer func() { _ = dataDirLock.Release() }()
 
 	// Only the exclusive daemon can reclaim profiles left by an interrupted helper.
