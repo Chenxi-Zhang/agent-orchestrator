@@ -599,7 +599,7 @@ function AutomationRow({ rowKey, item, projectName, hostLabel, selected, onSelec
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage;
 	const scheduleLabel = useScheduleLabel();
-	const waiting = item.enabled && needsSignIn(item.latestRun);
+	const waiting = item.enabled && (needsSignIn(item.activeRun) || needsSignIn(item.latestRun));
 	const failed = item.enabled && item.latestRun?.status === "failed";
 	const failedAt = item.latestRun?.finishedAt ?? item.latestRun?.scheduledFor;
 	return <article>
