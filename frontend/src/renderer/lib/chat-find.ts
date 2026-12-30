@@ -1,11 +1,11 @@
 import { splitByMentions, type TimelineMention } from "./cloud-mentions";
-import { remarkMath } from "./remark-math";
 import { remarkUserSubset } from "./remark-user-subset";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import type { Root, RootContent } from "mdast";
 import foldExceptions from "./chat-find-fold.json";
+import { remarkMath } from "./remark-math";
 import { isBareBreakTag, isFlowParent } from "./remark-html-breaks";
 
 export type FindOccurrence = { messageId: string; revision: number; sequence: number; block: number; start: number; end: number };
@@ -13,18 +13,18 @@ export type FindOccurrence = { messageId: string; revision: number; sequence: nu
 const exceptions: Record<string, string> = foldExceptions;
 const findWhitespace = /[\p{White_Space}\uFEFF]/u;
 export const isEmptyFindQuery = (query: string): boolean => /^[\p{White_Space}\uFEFF]*$/u.test(query);
-const inlineKinds = new Set(["text", "inlineMath", "inlineCode", "html", "emphasis", "strong", "delete", "link", "linkReference", "break"]);
+const inlineKinds = new Set(["text", "inlineCode", "html", "emphasis", "strong", "delete", "link", "linkReference", "break", "inlineMath"]);
 
 /** The daemon uses Goldmark; shared fixtures lock the displayed-text boundary. */
 const markdown = unified().use(remarkParse).use(remarkGfm);
 const mathMarkdown = markdown().use(remarkMath);
 const userMarkdown = markdown().use(remarkUserSubset);
 
-export function findBlocks(source: string, isMarkdown: boolean, user = false, renderMath = false, mentions?: TimelineMention[]): string[] {
+export function findBlocks(source: string, isMarkdown: boolean, renderMath = false, user = false, mentions?: TimelineMention[]): string[] {
 	if (!isMarkdown) return [source];
 	const blocks: string[] = [];
 	const inline = (node: RootContent, prose = true): string => {
-		if (node.type === "inlineMath" || node.type === "image" || node.type === "imageReference") return "";
+		if (node.type === "image" || node.type === "imageReference" || node.type === "inlineMath") return "";
 		// An inline bare <br> renders as a line break (remark-html-breaks).
 		if (node.type === "break" || node.type === "html" && isBareBreakTag(node.value)) return "\n";
 		if (node.type === "text" && prose && user && mentions?.length) {

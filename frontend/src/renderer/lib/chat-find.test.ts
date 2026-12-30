@@ -10,8 +10,13 @@ describe("chat find shared contract", () => {
 		expect(blocks.flatMap((block, index) => findTextOccurrences(block, fixture.query).map((range) => ({ block: index, ...range })))).toEqual(fixture.ranges);
 	});
 
+	it("keeps the Markdown viewer's math setting independent of user-message formatting", () => {
+		expect(findBlocks("# $x$ hello", true, true)).toEqual([" hello"]);
+		expect(findBlocks("# $x$ hello", true, false)).toEqual(["$x$ hello"]);
+	});
+
 	it("indexes a displayed mention name while preserving literal at signs", () => {
-		expect(findBlocks("@Jo [@Jo](https://example.com) hello @Max", true, true, false, [{ kind: "person", id: "jo", name: "Jo" }])).toEqual(["Jo @Jo hello @Max"]);
+		expect(findBlocks("@Jo [@Jo](https://example.com) hello @Max", true, false, true, [{ kind: "person", id: "jo", name: "Jo" }])).toEqual(["Jo @Jo hello @Max"]);
 	});
 
 	it("preserves shell fence offsets across command cards and ignores run badges", () => {

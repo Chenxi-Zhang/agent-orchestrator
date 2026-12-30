@@ -84,7 +84,7 @@ export class CloudChatFind {
 				const user = item.role === "user";
 				if (user ? item.text.trimStart().startsWith("<ao-handoff-request") : isRemoteControlNoticeOnly(item.text)) continue;
 				const body = user ? parseHumanMessageContent(item).body : item.text;
-				cached = { text: item.text, renderMath, mentions: item.mentions, blocks: findBlocks(body, true, user, renderMath, item.mentions) };
+				cached = { text: item.text, renderMath, mentions: item.mentions, blocks: findBlocks(body, true, renderMath, user, item.mentions) };
 				this.blocks.set(item.id, cached);
 			}
 			cached.blocks.forEach((text, block) => {
