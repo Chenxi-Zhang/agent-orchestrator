@@ -1276,7 +1276,7 @@ function Timeline({
 		if (!followsTail.current) return;
 		sought.current = { source: { messageId: openAtQuestion, revision: 0 }, pages: 0, quiet: true };
 		latestSeek.current();
-	}, [openAtQuestion, opened]);
+	}, [followsTail, openAtQuestion, opened]);
 
 	const settingUp = Boolean(orchestrator.face && orchestrator.settingUp);
 	if (plan.kind === "empty" || settingUp) openedAt.current = undefined;
