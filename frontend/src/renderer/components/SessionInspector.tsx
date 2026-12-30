@@ -5,7 +5,7 @@ import type { UiSurface } from "../lib/ui-surfaces";
 import { apiErrorException } from "../lib/api-error-exception";
 import { BrowserIcon, SubagentIcon } from "./icons";
 import { GitHubIcon } from "./GitHubIcon";
-import { artifactFileIcon } from "./artifact-file-icon";
+import { artifactFileIcon, artifactTypeLabel } from "./artifact-file-icon";
 import { ArtifactShareMark } from "./ArtifactShareMark";
 import { useReconciledShareLinks, type ShareAccessByUrl } from "./ShareArtifactPopover";
 import { Chat, CheckWaves, Folder, Frame, List, Monitor, MousePointerClick, Package, Smartphone, SquareTerminal } from "@/components/app-icons";
@@ -25,7 +25,7 @@ import { buildReviewBlocks, type ReviewComment, type ReviewPRBlock } from "../li
 import { reviewCommentsWorkerMessage, reviewCommentWorkerMessage } from "../../../../packages/shared/review/review-messages";
 import { ReviewCommentsSection, type ReviewCommentActions } from "./review/ReviewComments";
 import { ArtifactTileThumbnail } from "./ArtifactSnapshotThumbnail";
-import type { ArtifactRow } from "../lib/artifacts";
+import { artifactTitle, type ArtifactRow } from "../lib/artifacts";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AoError } from "../../../../packages/shared/telemetry/ao-error";
 import { useTranslation } from "react-i18next";
@@ -104,7 +104,7 @@ import {
 	type SessionPRReference,
 	type SessionPRSummary,
 } from "../hooks/useSessionScmSummary";
-import { sessionWorkspaceFilesQueryKey, sessionWorkspaceHistoryQueryOptions, useSessionWorkspaceFilesChangedCount, type FilesSource } from "../hooks/useSessionWorkspaceFiles";
+import { sessionWorkspaceFilesQueryKey, sessionWorkspaceFilesQueryOptions, sessionWorkspaceHistoryQueryOptions, useSessionWorkspaceFilesChangedCount, type FilesSource, type WorkspaceFilesResponse } from "../hooks/useSessionWorkspaceFiles";
 import { useCloudCp } from "../hooks/useCloudCp";
 import { useSharedSelections } from "../hooks/useSharedSelections";
 import { SharedSelectionsContext } from "./SharedArtifactSelection";
@@ -128,7 +128,7 @@ import { getAgentActivityView, getSessionStatusDotView, getSessionTimelinePillVi
 import { BrowserPanelView, BrowserTabIcon, type BrowserAnnotationQueueModel } from "./BrowserPanel";
 import { browserTabLabel } from "../lib/browser-tab-label";
 import { terminalTabActionClassName } from "./TerminalTabFrame";
-import type { BrowserViewModel } from "../hooks/useBrowserView";
+import type { BrowserViewModel, ClosedBrowserTab } from "../hooks/useBrowserView";
 import { useTabScrollEdges } from "../hooks/useTabScrollEdges";
 import { FilesActionsHostContext, FilesTopbarHostContext } from "./files-topbar-host";
 import { isBrowserInspectorView, mergeVisibleInspectorTabOrder, normalizeInspectorOpenTabs, useUiStore } from "../stores/ui-store";
@@ -145,6 +145,7 @@ import { useSessionTabSessions } from "../hooks/useSessionTabSessions";
 import { SessionTabChat } from "./SessionTabChat";
 import { InspectorPanelVisibleContext } from "./InspectorPanelVisibleContext";
 import { prefetchSessionsMenu, SessionsSubmenu } from "./SessionsSubmenu";
+import { ChangedFilesSubmenu, ClosedBrowserTabsSubmenu, PullRequestsSubmenu } from "./InspectorLauncherSubmenus";
 import { effectiveShortcutBindings, shortcutBindingLabel } from "../../shared/shortcuts";
 import { useKeybindingsStore } from "../stores/keybindings-store";
 import { Button } from "./ui/button";
@@ -335,6 +336,11 @@ export const SessionInspector = memo(function SessionInspector({
 	const [internalOpenTabs, setInternalOpenTabs] = useState<InspectorView[]>(["summary"]);
 	// The `+` button's menu of panels.
 	const [tabMenuOpen, setTabMenuOpen] = useState(false);
+	// A launcher row whose submenu is open stays one until the menu closes, whatever its list does meanwhile.
+	const [openLauncherSubmenu, setOpenLauncherSubmenu] = useState<string>();
+	useEffect(() => {
+		if (!tabMenuOpen) setOpenLauncherSubmenu(undefined);
+	}, [tabMenuOpen]);
 	const [browserTopbarHost, setBrowserTopbarHost] = useState<HTMLDivElement | null>(null);
 	const [filesTopbarHost, setFilesTopbarHost] = useState<HTMLDivElement | null>(null);
 	const [filesActionsHost, setFilesActionsHost] = useState<HTMLDivElement | null>(null);
@@ -441,7 +447,6 @@ export const SessionInspector = memo(function SessionInspector({
 		setTabMenuOpen(false);
 	}, [revealSignalKey, setTabMenuOpen, viewProp]);
 	const inspectorQueryClient = useQueryClient();
-	const prefetchMenuSessions = () => prefetchSessionsMenu(inspectorQueryClient);
 	// Computer use runs on this machine only, so only a local session has a
 	// timeline. The tab appears once the session has made a call.
 	const computerUseSessionId = localComputerUseSessionId(session, hostId);
@@ -459,7 +464,14 @@ export const SessionInspector = memo(function SessionInspector({
 	// An imported chat has no AO workspace until it is opened and resumes.
 	const filesHostId = sessionHostId(session, hostId);
 	const filesReady = useSessionFilesReady(session);
-	const filesChangedCount = useSessionWorkspaceFilesChangedCount(orchestrator && !session?.cloud ? undefined : session?.id, filesHostId, isInspectorVisible, filesReady);
+	const filesSessionId = orchestrator && !session?.cloud ? undefined : session?.id;
+	const filesChangedCount = useSessionWorkspaceFilesChangedCount(filesSessionId, filesHostId, isInspectorVisible, filesReady);
+	const filesMenuSessionId = filesReady && onOpenReviewFile ? filesSessionId : undefined;
+	const menuFiles = useCachedQueryData<WorkspaceFilesResponse>(sessionWorkspaceFilesQueryKey(filesMenuSessionId ?? "", filesHostId), filesMenuSessionId !== undefined)?.files;
+	const prefetchTabMenu = () => {
+		prefetchSessionsMenu(inspectorQueryClient);
+		if (filesMenuSessionId) void inspectorQueryClient.ensureQueryData(sessionWorkspaceFilesQueryOptions(filesMenuSessionId, t("files.error.loadWorkspace"), filesHostId)).catch(() => undefined);
+	};
 	const hasWorkspaceInventory = Boolean(session && inspectorQueryClient.getQueryData<{ files?: unknown[] }>(sessionWorkspaceFilesQueryKey(session.id, filesHostId))?.files?.length);
 	// An artifact link can open the Artifacts tab before a session refresh lists
 	// the file. The request keeps the tab available until the file is listed or
@@ -1041,7 +1053,10 @@ export const SessionInspector = memo(function SessionInspector({
 		const muted = tab.muted === true;
 		const showMute = tab.remote === undefined && (muted || tab.audible === true);
 		const muteLabel = muted ? t("browser.unmuteTab") : t("browser.muteTab");
+		const activity = browserView?.agentBrowserActivity;
+		const agentTabId = activity?.active ? activity.tabId : activity?.turnTabId;
 		return {
+			agentRing: agentTabId === tab.id ? (activity?.active ? "working" : "waiting") : undefined,
 			badge: browserUnseen && isActiveBrowserTab,
 			closable: true,
 			displayLabel: label.title,
@@ -1164,7 +1179,7 @@ export const SessionInspector = memo(function SessionInspector({
 	const launcherTabs: InspectorLauncherItem[] = LAUNCHER_ORDER
 		.map((id) => id === "sideChat" && sideChatTabs
 			? sideChatTabs.create ? VIEW_DEFS.find(entry => entry.id === id) : undefined
-			: availableById.get(id))
+			: availableById.get(id) ?? (id === openLauncherSubmenu ? VIEW_DEFS.find((entry) => entry.id === id) : undefined))
 		.filter((entry): entry is (typeof VIEW_DEFS)[number] => entry !== undefined)
 		.map((entry) => ({
 			badge: (entry.id === "browser" && browserUnseen) || (entry.id === "artifacts" && artifactsUnseen) || (entry.id === "computerUse" && computerUseUnseen) || (entry.id === "device" && deviceOn),
@@ -1186,6 +1201,21 @@ export const SessionInspector = memo(function SessionInspector({
 			label: labelOf(entry),
 			shortcut: entry.id === "files" ? diffShortcutLabel : undefined,
 		}));
+	const openSessionPullRequest = (url: string) => setView(storedTabIds.find((id) => samePRUrl(prSidebarUrl(id), url)) ?? prSidebarView(url));
+	const reopenClosedBrowserTab = (tab: ClosedBrowserTab) => {
+		if (!browserView) return;
+		setTabMenuOpen(false);
+		const prevIds = new Set(browserView.tabs.map((open) => open.id));
+		const settle = () => queueMicrotask(() => {
+			if (!browserTabsRef.current.some((open) => !prevIds.has(open.id))) pendingNewBrowserTabRef.current = false;
+		});
+		pendingNewBrowserTabRef.current = true;
+		// The list was read when it opened; the agent may have pushed this tab out of the history since.
+		const reopened: Promise<unknown> = browserView.closedTabs.some((closed) => closed.id === tab.id)
+			? browserView.reopenClosedTab(tab.id)
+			: browserView.openTab(tab.url);
+		void reopened.then(settle, settle);
+	};
 	// Opens the panel's tab, or goes to it when it is already open.
 	const openLauncherTab = (next: InspectorView) => {
 		if (next === "sideChat" && sideChatTabs?.create) {
@@ -1295,7 +1325,7 @@ export const SessionInspector = memo(function SessionInspector({
 				activeView={selectedTab}
 				ariaLabel={t(workerLabels ? "worker.details" : "inspector.aria")}
 				artifactsView={dockedSet.has("artifacts") ? undefined : panelNodes.artifacts}
-				pullRequestsView={session && sidebarPRs.length > 0 ? <SessionPullRequestsList onOpen={(url) => setView(storedTabIds.find((id) => samePRUrl(prSidebarUrl(id), url)) ?? prSidebarView(url))} prs={sidebarPRs} session={session} /> : undefined}
+				pullRequestsView={session && sidebarPRs.length > 0 ? <SessionPullRequestsList onOpen={openSessionPullRequest} prs={sidebarPRs} session={session} /> : undefined}
 				browserPoppedOut={browserPoppedOut}
 				canvasView={dockedSet.has("canvas") ? undefined : panelNodes.canvas}
 				desktopView={
@@ -1347,23 +1377,51 @@ export const SessionInspector = memo(function SessionInspector({
 				onCloseTab={handleCloseTab}
 				renderAddTab={(button) => (
 					<DropdownMenu onOpenChange={setTabMenuOpen} open={tabMenuOpen}>
-						<DropdownMenuTrigger asChild onFocus={prefetchMenuSessions} onPointerDown={prefetchMenuSessions} onPointerEnter={prefetchMenuSessions}>{button}</DropdownMenuTrigger>
+						<DropdownMenuTrigger asChild onFocus={prefetchTabMenu} onPointerDown={prefetchTabMenu} onPointerEnter={prefetchTabMenu}>{button}</DropdownMenuTrigger>
 						{/* Marked so the shell is raised above a live Browser page while the menu is open. */}
 						<DropdownMenuContent align="start" aria-label={t("inspector.launcherAria")} className="min-w-52" data-browser-native-overlay="true" data-testid="inspector-tab-menu">
-							{launcherTabs.map((item) => (
-								// A panel already open is still listed: picking it goes to its tab.
-								<DropdownMenuItem data-testid={`inspector-launcher-item-${item.id}`} key={item.id} onSelect={() => openLauncherTab(item.id)}>
-									<span className="inline-flex size-icon-sm shrink-0 items-center justify-center [&_svg]:size-icon-sm">{item.icon}</span>
-									<span className="truncate">{item.label}</span>
-									{item.badge ? <span aria-hidden="true" className="inline-flex size-dot-sm shrink-0 rounded-full bg-primary" /> : null}
-									{item.shortcut || item.count ? (
-										<DropdownMenuShortcut className="inline-flex items-center gap-2">
-											{item.count ? <span className="tabular-nums">{item.count > 99 ? "99+" : item.count}</span> : null}
-											{item.shortcut ? <span>{item.shortcut}</span> : null}
-										</DropdownMenuShortcut>
-									) : null}
-								</DropdownMenuItem>
-							))}
+							{launcherTabs.map((item) => {
+								const row = (
+									<>
+										<span className="inline-flex size-icon-sm shrink-0 items-center justify-center [&_svg]:size-icon-sm">{item.icon}</span>
+										<span className="flex min-w-0 flex-1 items-center gap-2.5">
+											<span className="truncate">{item.label}</span>
+											{item.badge ? <span aria-hidden="true" className="inline-flex size-dot-sm shrink-0 rounded-full bg-primary" /> : null}
+										</span>
+										{item.shortcut || item.count ? (
+											<DropdownMenuShortcut className="inline-flex items-center gap-2">
+												{item.count ? <span className="tabular-nums">{item.count > 99 ? "99+" : item.count}</span> : null}
+												{item.shortcut ? <span>{item.shortcut}</span> : null}
+											</DropdownMenuShortcut>
+										) : null}
+									</>
+								);
+								const keepSubmenu = openLauncherSubmenu === item.id;
+								const submenu = {
+									onOpenChange: (open: boolean) => setOpenLauncherSubmenu((current) => (open ? item.id : current === item.id ? undefined : current)),
+									trigger: row,
+									triggerTestId: `inspector-launcher-item-${item.id}`,
+									onTriggerSelect: () => {
+										setTabMenuOpen(false);
+										openLauncherTab(item.id);
+									},
+								};
+								if (item.id === "pullRequests" && session && (keepSubmenu || sidebarPRs.length > 0)) {
+									return <PullRequestsSubmenu key={item.id} {...submenu} onOpen={openSessionPullRequest} prs={sidebarPRs} session={session} />;
+								}
+								if (item.id === "files" && onOpenReviewFile && (keepSubmenu || (item.count && menuFiles?.length))) {
+									return <ChangedFilesSubmenu key={item.id} {...submenu} files={menuFiles} onOpen={(path) => onOpenReviewFile?.({ path })} />;
+								}
+								if (item.id === "browser" && modularBrowserTabs && browserView && (keepSubmenu || browserView.closedTabs.length > 0)) {
+									return <ClosedBrowserTabsSubmenu key={item.id} {...submenu} onReopen={reopenClosedBrowserTab} tabs={browserView.closedTabs} />;
+								}
+								return (
+									// A panel already open is still listed: picking it goes to its tab.
+									<DropdownMenuItem data-testid={`inspector-launcher-item-${item.id}`} key={item.id} onSelect={() => openLauncherTab(item.id)}>
+										{row}
+									</DropdownMenuItem>
+								);
+							})}
 							{session ? <SessionsSubmenu exclude={[session.id]} icon onOpen={(picked) => setView(sessionTabView(picked.id))} testId="inspector-sessions-menu" /> : null}
 						</DropdownMenuContent>
 					</DropdownMenu>
@@ -2462,6 +2520,7 @@ function ArtifactPreviewTile({
 	session: WorkspaceSession;
 	shareAccess: ShareAccessByUrl;
 }) {
+	const { t } = useTranslation();
 	const row: ArtifactRow = { ...artifact, sessionId: session.id, sessionTitle: session.title ?? "", cloud: session.cloud, hostId: session.hostId, shareAccess: artifact.shareUrl ? shareAccess.get(artifact.shareUrl) ?? artifact.shareAccess : undefined };
 	return (
 		<Pressable
@@ -2473,21 +2532,21 @@ function ArtifactPreviewTile({
 				<ArtifactTileThumbnail key={`${row.rawUrl}:${row.inlineUrl}:${row.updatedAt}`} previewLive={previewLive} row={row} />
 			</span>
 			<span className="flex min-w-0 flex-col">
-				<span className="truncate text-caption font-medium leading-4 text-foreground">{artifact.name}</span>
-				{artifact.updatedAt || artifact.shareUrl ? (
-					<span className="flex min-w-0 items-center gap-1">
-						<ArtifactShareMark row={row} iconClassName="size-3" />
+				<span className="truncate text-caption font-medium leading-4 text-foreground">{artifactTitle(artifact.name)}</span>
+				<span className="flex min-w-0 items-center gap-1">
+					<ArtifactShareMark row={row} iconClassName="size-3" />
+					<span className="truncate text-caption leading-4 text-passive">
+						{artifactTypeLabel(t, artifact)}
 						{artifact.updatedAt ? (
-							<time
-								className="truncate text-caption leading-4 tabular-nums text-passive"
-								dateTime={artifact.updatedAt}
-								title={new Date(artifact.updatedAt).toLocaleString()}
-							>
-								{formatTimeCompact(artifact.updatedAt)}
-							</time>
+							<>
+								{" · "}
+								<time className="tabular-nums" dateTime={artifact.updatedAt} title={new Date(artifact.updatedAt).toLocaleString()}>
+									{formatTimeCompact(artifact.updatedAt)}
+								</time>
+							</>
 						) : null}
 					</span>
-				) : null}
+				</span>
 			</span>
 		</Pressable>
 	);
@@ -2503,6 +2562,7 @@ function ArtifactSummaryRow({
 	onOpenArtifact?: (target: { feedback?: boolean; path: string }) => void;
 	shareAccess: ShareAccessByUrl;
 }) {
+	const { t } = useTranslation();
 	const KindIcon = artifactFileIcon(artifact);
 	return (
 		<Pressable
@@ -2511,7 +2571,8 @@ function ArtifactSummaryRow({
 			title={artifact.path}
 		>
 			<KindIcon aria-hidden="true" className="size-icon-sm shrink-0 text-settings-muted" />
-			<span className="min-w-0 flex-1 truncate">{artifact.name}</span>
+			<span className="min-w-0 flex-1 truncate">{artifactTitle(artifact.name)}</span>
+			<span className="shrink-0 text-caption text-settings-muted">{artifactTypeLabel(t, artifact)}</span>
 			<ArtifactShareMark row={{ shareUrl: artifact.shareUrl, shareAccess: artifact.shareUrl ? shareAccess.get(artifact.shareUrl) ?? artifact.shareAccess : undefined }} iconClassName="size-icon-sm" />
 			{artifact.updatedAt ? (
 				<time
