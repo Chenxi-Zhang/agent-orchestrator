@@ -22,6 +22,8 @@ export interface ArtifactPageChange {
 	onSaved?: () => void;
 	onRefused: () => void;
 	onFailed?: () => void;
+	/** A failure to save is not told again: this is one more try. */
+	quiet?: boolean;
 }
 
 /**
@@ -98,7 +100,7 @@ export function useArtifactPageEdits({ path, rawUrl, revision, sessionId }: { pa
 		return () => { current = false; };
 	}, [enqueue, held, read, revision]);
 
-	const change = useCallback(({ apply, shown: isShown, onPage, rebase, onSaved, onRefused, onFailed }: ArtifactPageChange) => {
+	const change = useCallback(({ apply, shown: isShown, onPage, rebase, onSaved, onRefused, onFailed, quiet }: ArtifactPageChange) => {
 		const from = generation.current;
 		const refuse = () => {
 			onFailed?.();
@@ -139,7 +141,7 @@ export function useArtifactPageEdits({ path, rawUrl, revision, sessionId }: { pa
 		};
 		enqueue(() => attempt(true).catch((error: unknown) => {
 			onFailed?.();
-			throw error;
+			if (!quiet) throw error;
 		}));
 	}, [enqueue, read, t, write]);
 
