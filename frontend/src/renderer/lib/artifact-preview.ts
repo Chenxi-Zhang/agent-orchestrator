@@ -5,9 +5,11 @@ import {
 	artifactSnapshotUrl,
 	isAccountBoundSnapshot,
 } from "../../shared/artifact-snapshot";
+import { moreArtifactsOn } from "../hooks/useMoreArtifacts";
 import { sessionArtifactFileQueryOptions } from "../hooks/useSessionWorkspaceFiles";
 import { sessionDeliverables, sessionIsActive, type WorkspaceSession } from "../types/workspace";
 import { artifactContentUrl } from "./artifact-content-url";
+import { artifactView, type ArtifactView } from "./artifact-view";
 import type { ArtifactRow } from "./artifacts";
 import { isDelimitedTextPath } from "./delimited-text";
 import { downscaledImage, requestDownscaledImage } from "./downscaled-image";
@@ -92,7 +94,7 @@ export function snapshotThemeKey(): string {
 	return `${document.documentElement.dataset.theme === "light" ? "light" : "dark"}|${document.documentElement.dataset.styleTheme ?? ""}`;
 }
 
-export function artifactSnapshotJob(row: ArtifactRow, appearance: string, size: ArtifactSnapshotSize | undefined): ArtifactSnapshotJob {
+export function artifactSnapshotJob(row: ArtifactRow, appearance: string, size: ArtifactSnapshotSize | undefined, view?: ArtifactView): ArtifactSnapshotJob {
 	const [theme, styleTheme] = appearance.split("|") as ["light" | "dark", string];
 	return {
 		sessionId: row.sessionId,
@@ -109,6 +111,7 @@ export function artifactSnapshotJob(row: ArtifactRow, appearance: string, size: 
 		theme,
 		styleTheme,
 		size,
+		view,
 	};
 }
 
@@ -178,9 +181,9 @@ export async function markSnapshotRendered(url: string, accountBound = false) {
 	if (!gaveUp(url)) setStatus(url, "ready");
 }
 
-export function warmArtifactSnapshot(row: ArtifactRow, size?: ArtifactSnapshotSize): void {
+export function warmArtifactSnapshot(row: ArtifactRow, size?: ArtifactSnapshotSize, view?: ArtifactView): void {
 	if (typeof Image === "undefined" || row.cloud || (row.hostId && row.hostId !== LOCAL_HOST)) return;
-	const job = artifactSnapshotJob(row, snapshotThemeKey(), size);
+	const job = artifactSnapshotJob(row, snapshotThemeKey(), size, view);
 	if (isAccountBoundSnapshot(job)) return;
 	const url = artifactSnapshotUrl(job);
 	if (statuses.get(url) === "missing") return;
@@ -239,9 +242,11 @@ export function warmSessionArtifactPreviews(
 			...(hostId ? { hostId } : {}),
 		};
 		if (artifact.kind === "html") {
-			warmArtifactSnapshot(row, "16:10");
-			warmArtifactSnapshot(row, "5:4");
-			warmArtifactSnapshot(row, "16:9");
+			const own = artifactView(row);
+			const view = own && moreArtifactsOn(queryClient) ? own : undefined;
+			warmArtifactSnapshot(row, "16:10", view);
+			warmArtifactSnapshot(row, "5:4", view);
+			warmArtifactSnapshot(row, "16:9", view);
 			continue;
 		}
 		warmArtifactSnapshot(row, "16:9");
