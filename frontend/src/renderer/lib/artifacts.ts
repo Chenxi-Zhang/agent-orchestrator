@@ -36,6 +36,8 @@ export type ArtifactRow = {
 	inlineUrl?: string;
 	rawUrl?: string;
 	updatedAt: string;
+	/** The file's bytes, where its list gives them. */
+	size?: number;
 	sessionId: string;
 	sessionTitle: string;
 	cloud?: WorkspaceSession["cloud"];
@@ -269,6 +271,7 @@ export function groupArtifactsByProject(workspaces: readonly WorkspaceSummary[],
 					inlineUrl: artifact.inlineUrl,
 					rawUrl: artifact.rawUrl,
 					updatedAt: artifact.updatedAt,
+					size: artifact.size,
 					sessionId: session.id,
 					sessionTitle: orchestratorTitle && isOrchestratorSession(session) ? orchestratorTitle : session.title,
 					cloud: session.cloud,
@@ -341,6 +344,7 @@ function keptArtifactRows(set: KeptArtifactSet, projectId: string | undefined): 
 		inlineUrl: artifact.inlineUrl,
 		rawUrl: artifact.rawUrl,
 		updatedAt: artifact.updatedAt,
+		size: artifact.size,
 		sessionId: set.sessionId,
 		sessionTitle: set.title,
 		...(projectId ? { projectId } : {}),

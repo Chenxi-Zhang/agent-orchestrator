@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { artifactFileIcon } from "./artifact-file-icon";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isInlineArtifactUrl } from "../../shared/agent-page-url";
 import { cloudArtifactFileUrl, useCloudArtifactAccess, usePinnedArtifactUrl } from "../hooks/useCloudArtifacts";
 import { CLOUD_TEXT_ARTIFACT, CloudArtifactAccessError, sessionArtifactFileQueryOptions } from "../hooks/useSessionWorkspaceFiles";
-import { useArtifactCardType } from "../hooks/useArtifactCardType";
 import { artifactContentUrl } from "../lib/artifact-content-url";
 import { fileMediaKind, mediaCrossOrigin } from "../lib/file-media";
 import { artifactTitle, MAX_ARTIFACT_TEXT_BYTES, type ArtifactRow } from "../lib/artifacts";
@@ -17,12 +16,14 @@ import { MermaidBlock } from "./chat/MermaidBlock";
 import { cn } from "../lib/utils";
 import { MarkdownFileView } from "./markdown/MarkdownFileView";
 import { PdfPreview } from "./PdfPreview";
-import { SlideDeckThumbnail } from "./SlideDeckThumbnail";
 import { TableFileView } from "./TableFileView";
 import { CloudArtifactFrame } from "./CloudArtifactFrame";
 import { cloudCpFetch } from "../lib/cloud-cp/renderer-client";
 import { useDownscaledImage } from "../lib/downscaled-image";
 import { LOCAL_HOST } from "../lib/hosts";
+import type { ArtifactView } from "../lib/artifact-view";
+
+const SlideDeckThumbnail = lazy(() => import("./SlideDeckThumbnail").then((module) => ({ default: module.SlideDeckThumbnail })));
 
 const PAGE_WIDTH = 1000;
 const PAGE_HEIGHT = 625;
@@ -45,19 +46,8 @@ function versionedUrl(url: string, version: string): string {
 	return `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(version)}`;
 }
 
-type ArtifactThumbnailProps = { row: ArtifactRow; previewLive?: boolean; /** Layout height of an HTML page, for tiles taller than 16:10. */ pageHeight?: number; panelVisible?: boolean };
-
-/** An artifact's card preview, drawn as the viewer that opens it draws it. */
-export function ArtifactThumbnail(props: ArtifactThumbnailProps) {
-	const { row, previewLive = true } = props;
-	const type = useArtifactCardType(row);
-	const file = <FileThumbnail {...props} />;
-	if (type === "slides" && previewLive) return <SlideDeckThumbnail fallback={file} row={row} />;
-	return file;
-}
-
 /** Gallery previews load near the viewport; local pages keep the isolated inline origin, Cloud and remote pages an opaque sandbox. */
-function FileThumbnail({ row, previewLive = true, pageHeight = PAGE_HEIGHT, panelVisible = true }: ArtifactThumbnailProps) {
+export function ArtifactThumbnail({ row, previewLive = true, pageHeight = PAGE_HEIGHT, panelVisible = true, view }: { row: ArtifactRow; previewLive?: boolean; /** Layout height of an HTML page, for tiles taller than 16:10. */ pageHeight?: number; panelVisible?: boolean; /** The view of its own a local page is drawn in. */ view?: ArtifactView }) {
 	const { t } = useTranslation();
 	const container = useRef<HTMLSpanElement>(null);
 	const [visible, setVisible] = useState(false);
@@ -110,6 +100,8 @@ function FileThumbnail({ row, previewLive = true, pageHeight = PAGE_HEIGHT, pane
 		retry: false,
 	});
 	const pageAvailable = !framed && page && contentUrl ? (pageCheck.isError ? false : pageCheck.data) : undefined;
+	const [viewState, setViewState] = useState<"loading" | "ready" | "page">("loading");
+	const onViewState = useCallback((state: "ready" | "page" | "failed") => state === "failed" ? setFailed(true) : setViewState(state), []);
 	const onFrameState = useCallback((state: "loading" | "failed" | "ready") => setFrame({ url: page, state }), [page]);
 	const frameState = framed && page ? (frame.url === page ? frame.state : "loading") : undefined;
 	// A local video shows the frame Chromium paints after a metadata preload,
@@ -212,7 +204,7 @@ function FileThumbnail({ row, previewLive = true, pageHeight = PAGE_HEIGHT, pane
 	// A preview that failed to load for a reason that may pass (the network, an expired access link, a read error).
 	const loadFailed = failed || access.isError || (!framed && Boolean(page) && pageCheck.isError) || (readText && file.isError) || (checkImage && (imageStatus.isError || (imageStatus.data !== undefined && imageStatus.data >= 400))) || frameState === "failed";
 	// What a snapshot of this card may wait for: the preview drawn, nothing worth drawing for good, or a failure to try again later.
-	const previewState = accessPending || imagePending || downscaling || !visible || (readText && file.isPending) || (page && !framed && pageAvailable === undefined) || frameState === "loading" || (localVideo && !panelVisible) || (video && !videoReady && !failed)
+	const previewState = accessPending || imagePending || downscaling || !visible || (readText && file.isPending) || (page && !framed && pageAvailable === undefined) || frameState === "loading" || (view && page && viewState === "loading") || (localVideo && !panelVisible) || (video && !videoReady && !failed)
 		? "loading"
 		: loadFailed ? "error" : unavailable ? "unavailable" : "content";
 	const placeholder = (
@@ -240,6 +232,8 @@ function FileThumbnail({ row, previewLive = true, pageHeight = PAGE_HEIGHT, pane
 						title={artifactTitle(row.name)}
 						url={page}
 					/>
+				) : pageAvailable && view === "slides" && viewState !== "page" ? (
+					<Suspense fallback={null}><SlideDeckThumbnail onState={onViewState} row={row} /></Suspense>
 				) : pageAvailable ? (
 					<iframe
 						src={page}
