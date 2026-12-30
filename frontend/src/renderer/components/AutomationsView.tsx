@@ -591,11 +591,15 @@ function StatusDot({ state }: { state: "failed" | "ran" | "waiting" }) {
 	);
 }
 
+function needsSignIn(run: Automation["latestRun"]) {
+	return run?.status === "pending" && run.errorMessage === "Needs sign-in";
+}
+
 function AutomationRow({ rowKey, item, projectName, hostLabel, selected, onSelect }: { rowKey: string; item: Automation; projectName: string; hostLabel?: string; selected: boolean; onSelect: () => void }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage;
 	const scheduleLabel = useScheduleLabel();
-	const waiting = item.latestRun?.status === "pending" && item.latestRun.errorMessage === "Needs sign-in";
+	const waiting = needsSignIn(item.latestRun);
 	const failed = item.enabled && item.latestRun?.status === "failed";
 	const failedAt = item.latestRun?.finishedAt ?? item.latestRun?.scheduledFor;
 	return <article>
@@ -878,7 +882,8 @@ function AutomationDetails({ item, hostId, hostLabel, projectName, busy, runNowP
 									{runs.data.slice(0, visibleRuns).map((run) => {
 										const failed = run.status === "failed";
 										const duration = run.status === "completed" && run.startedAt && run.finishedAt ? formatDuration(Date.parse(run.finishedAt) - Date.parse(run.startedAt)) : null;
-										const status = run.status === "pending" && run.errorMessage === "Needs sign-in" ? t("settings.connectors.status.needsSignIn") : duration ?? t(`automations.runStatus.${run.status}`, { defaultValue: run.status });
+										const waiting = needsSignIn(run);
+										const status = waiting ? t("settings.connectors.status.needsSignIn") : duration ?? t(`automations.runStatus.${run.status}`, { defaultValue: run.status });
 										const statusClass = cn("shrink-0 text-xs tabular-nums", failed ? "text-destructive" : "text-muted-foreground");
 										return (
 											<li key={run.id} className="flex min-h-9 items-center gap-2.5 py-1.5">
@@ -887,7 +892,7 @@ function AutomationDetails({ item, hostId, hostLabel, projectName, busy, runNowP
 													{displayRelativeTime(new Date(run.scheduledFor), t, locale)}
 													{run.manual ? <span className="ms-2 text-xs text-muted-foreground">{t("automations.cloud.manual")}</span> : null}
 												</p>
-												{run.errorMessage ? (
+												{run.errorMessage && !waiting ? (
 													// The error stays one hover or focus away, so a long message never stretches the row.
 													<Tooltip>
 														<TooltipTrigger asChild>
