@@ -90,7 +90,7 @@ func TestRemoveLocalOAuthTokenForgetsSetupToken(t *testing.T) {
 	}
 }
 
-func TestAuthStatusForRuntimeProbesSavedSetupToken(t *testing.T) {
+func TestAuthStatusForRuntimeChecksSavedSetupTokenOnlyWithClaude(t *testing.T) {
 	dataDir := withSavedSetupToken(t)
 	InvalidateAuthCache()
 	t.Cleanup(InvalidateAuthCache)
@@ -102,29 +102,10 @@ func TestAuthStatusForRuntimeProbesSavedSetupToken(t *testing.T) {
 		return claudeCommandOutput{Stdout: []byte(`{"loggedIn":true,"authMethod":"oauth_token","apiProvider":"firstParty"}`)}, nil
 	}
 	t.Cleanup(func() { claudeAuthCommand = previousCommand })
-	probed := false
-	previousValidator := claudeValidator
-	claudeValidator = func() *agentcreds.Validator {
-		return agentcreds.New(&http.Client{Transport: claudeTestTransport(func(req *http.Request) (*http.Response, error) {
-			probed = true
-			status := http.StatusUnauthorized
-			if req.Header.Get("authorization") == "Bearer "+testSetupToken {
-				status = http.StatusOK
-			}
-			return &http.Response{
-				StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}},
-				Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"claude-test"}]}`)), Request: req,
-			}, nil
-		})})
-	}
-	t.Cleanup(func() { claudeValidator = previousValidator })
-
+	withStubValidator(t, func(http.ResponseWriter, *http.Request) { t.Error("setup token reached provider") })
 	status, _, _, err := (&Plugin{resolvedBinary: "/fixture/claude"}).AuthStatusForRuntime(context.Background(), dataDir)
-	if err != nil || status != ports.AgentAuthStatusAuthorized {
-		t.Fatalf("AuthStatusForRuntime = %q, err = %v; want the saved token verified", status, err)
-	}
-	if !probed {
-		t.Fatal("the saved setup token was not sent to the provider probe")
+	if err != nil || status != ports.AgentAuthStatusConfigured {
+		t.Fatalf("AuthStatusForRuntime = %q, err = %v; want configured", status, err)
 	}
 }
 

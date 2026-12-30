@@ -182,11 +182,12 @@ func config(plugin claudePlugin, log *slog.Logger, onAuthRejected func()) acpdri
 			authDuration := time.Since(authStarted)
 			var models []ports.AgentModelInfo
 			configuredOnly := false
+			nativeModels := false
 			modelsStarted := time.Now()
 			if _, preserve := claudeACPModelConfig(cfg.Env); !preserve {
 				var modelErr error
 				modelCtx, cancel := context.WithTimeout(ctx, agentcreds.DefaultTimeout)
-				models, modelErr = claudecode.ProviderModels(modelCtx, claudeBinary, cfg.WorkspacePath, cfg.Env)
+				models, nativeModels, modelErr = claudecode.LaunchModels(modelCtx, claudeBinary, cfg.WorkspacePath, cfg.Env)
 				cancel()
 				if errors.Is(modelErr, ports.ErrAgentModelDiscoveryNoListing) {
 					models = claudeConfiguredModels(ctx, cfg.WorkspacePath, cfg.Env)
@@ -208,7 +209,12 @@ func config(plugin claudePlugin, log *slog.Logger, onAuthRejected func()) acpdri
 				// select an ID outside its own catalog.
 				selected = models[0].ID
 			}
-			env := claudeACPLaunchEnv(cfg.Env, claudeBinary, selected, models)
+			var env map[string]string
+			if nativeModels {
+				env = claudeACPBaseEnv(cfg.Env, claudeBinary, selected)
+			} else {
+				env = claudeACPLaunchEnv(cfg.Env, claudeBinary, selected, models)
+			}
 			share := runtimeLaunch.sharedEntry != "" && sharesClaudeHost(cfg, env)
 			if share {
 				runtimeLaunch.args = []string{runtimeLaunch.sharedEntry}
@@ -458,17 +464,7 @@ func claudeConfiguredModels(ctx context.Context, workingDir string, env map[stri
 	return models
 }
 
-// claudeACPLaunchEnv gives claude-agent-acp the same provider model IDs AO
-// exposes in its pre-launch picker. The adapter turns availableModels into its
-// authoritative ACP model choices, so a raw first-party ID selected in AO is
-// accepted by session/set_config_option instead of being rejected because the
-// adapter started with aliases only.
-func claudeACPLaunchEnv(
-	input map[string]string,
-	binary string,
-	selectedModel string,
-	models []ports.AgentModelInfo,
-) map[string]string {
+func claudeACPBaseEnv(input map[string]string, binary, selectedModel string) map[string]string {
 	env := make(map[string]string, len(input)+2)
 	for key, value := range input {
 		env[key] = value
@@ -510,6 +506,22 @@ func claudeACPLaunchEnv(
 		// actually starting this session with.
 		env["ANTHROPIC_CUSTOM_MODEL_OPTION"] = selected
 	}
+	return env
+}
+
+// claudeACPLaunchEnv gives claude-agent-acp the same provider model IDs AO
+// exposes in its pre-launch picker. The adapter turns availableModels into its
+// authoritative ACP model choices, so a raw first-party ID selected in AO is
+// accepted by session/set_config_option instead of being rejected because the
+// adapter started with aliases only.
+func claudeACPLaunchEnv(
+	input map[string]string,
+	binary string,
+	selectedModel string,
+	models []ports.AgentModelInfo,
+) map[string]string {
+	env := claudeACPBaseEnv(input, binary, selectedModel)
+	selected := strings.TrimSpace(selectedModel)
 	config, preserve := claudeACPModelConfig(input)
 	if preserve {
 		return env

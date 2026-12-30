@@ -66,31 +66,9 @@ func TestExpiredRenewableLoginIsConfiguredNotSignedOut(t *testing.T) {
 	}
 }
 
-// Without a refresh token Claude Code cannot renew the login, so the provider
-// still decides — and a rejection is classified for the login shortcut while
-// keeping the provider's own words.
-func TestExpiredLoginWithoutRefreshTokenStillProbes(t *testing.T) {
-	InvalidateAuthCache()
-	t.Cleanup(InvalidateAuthCache)
-	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
-	pinClaudeNow(t, now)
-	requests := 0
-	server := withStubValidator(t, func(w http.ResponseWriter, _ *http.Request) {
-		requests++
-		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"error":{"message":"OAuth access token has expired."}}`))
-	})
-
-	_, err := providerModelsFor(context.Background(), storedLoginContext(now.Add(-time.Minute), false, server.URL))
-	if !errors.Is(err, ports.ErrAgentModelDiscoveryCredentialRejected) {
-		t.Fatalf("err = %v, want a rejected-credential classification", err)
-	}
-	if !strings.Contains(err.Error(), "OAuth access token has expired.") {
-		t.Fatalf("err = %q, want the provider's explanation kept", err)
-	}
-	if requests != 1 {
-		t.Fatalf("provider requests = %d, want one probe", requests)
-	}
+func gatewayContext(url string) claudeProviderContext {
+	return claudeProviderContext{providerOK: true, provider: agentcreds.ProviderGateway, found: true,
+		credential: agentcreds.Credential{Kind: agentcreds.KindAPIKey, Secret: "gateway-key", Source: "ANTHROPIC_API_KEY", Provider: agentcreds.ProviderGateway, BaseURL: url}}
 }
 
 // The catalog names the agent and the step when it wraps a discovery failure,
@@ -123,13 +101,13 @@ func TestModelDiscoveryWarningNamesDiscoveryOnce(t *testing.T) {
 		},
 		{
 			name:     "provider detail",
-			resolved: storedLoginContext(now.Add(time.Hour), true, server.URL),
+			resolved: gatewayContext(server.URL),
 			status:   http.StatusInternalServerError,
 			want:     "claude-code model discovery: the configured gateway returned HTTP 500",
 		},
 		{
 			name:     "no models",
-			resolved: storedLoginContext(now.Add(time.Hour), true, server.URL),
+			resolved: gatewayContext(server.URL),
 			status:   http.StatusOK,
 			want:     "claude-code model discovery: provider reported no Claude models",
 		},
@@ -163,36 +141,18 @@ func TestModelDiscoveryWarningNamesDiscoveryOnce(t *testing.T) {
 	}
 }
 
-// Once the refresh token has lapsed too, Claude Code cannot renew the login, so
-// the expired access token goes to the provider. The 401 must read as a
-// definite rejection: auth diagnostics report it rejected, and model discovery
-// fails with the credential-rejected error that the catalog service turns into
-// auth_required (the composer's Log in), not into a generic stale catalog.
-func TestExpiredLoginWithLapsedRefreshTokenIsRejectedByProvider(t *testing.T) {
-	InvalidateAuthCache()
-	t.Cleanup(InvalidateAuthCache)
-	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
-	pinClaudeNow(t, now)
-	requests := 0
-	server := withStubValidator(t, func(w http.ResponseWriter, _ *http.Request) {
-		requests++
-		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"error":{"message":"OAuth access token has expired."}}`))
-	})
-	resolved := storedLoginContext(now.Add(-time.Hour), true, server.URL)
-	resolved.credential.RefreshExpiresAt = now.Add(-time.Minute)
-
-	status, ok, step := (&Plugin{}).probeResolvedAuthDiagnostics(context.Background(), resolved, true)
-	if !ok || status != ports.AgentAuthStatusUnauthorized || step.Code != "provider_rejected" || step.HTTPStatus != http.StatusUnauthorized {
-		t.Fatalf("status=%s ok=%v step=%+v", status, ok, step)
-	}
-	InvalidateAuthCache()
-	_, err := providerModelsFor(context.Background(), resolved)
-	if !errors.Is(err, ports.ErrAgentModelDiscoveryCredentialRejected) {
-		t.Fatalf("discovery error = %v, want ErrAgentModelDiscoveryCredentialRejected", err)
-	}
-	if requests == 0 {
-		t.Fatal("a login whose refresh token lapsed must be sent to the provider")
+func TestExpiredLoginWithoutRenewalNeverReachesProvider(t *testing.T) {
+	now := time.Now()
+	server := withStubValidator(t, func(http.ResponseWriter, *http.Request) { t.Error("plan credential reached provider") })
+	for _, renewable := range []bool{false, true} {
+		resolved := storedLoginContext(now.Add(-time.Hour), renewable, server.URL)
+		resolved.credential.RefreshExpiresAt = now.Add(-time.Minute)
+		if status, ok := (&Plugin{}).probeResolvedAuthStatus(context.Background(), resolved, true); ok || status != ports.AgentAuthStatusUnknown {
+			t.Fatalf("status=%s ok=%v", status, ok)
+		}
+		if _, err := providerModelsFor(context.Background(), resolved); err == nil || errors.Is(err, ports.ErrAgentModelDiscoveryCredentialRejected) {
+			t.Fatalf("unexpected discovery result: %v", err)
+		}
 	}
 }
 
@@ -214,7 +174,7 @@ func TestModelDiscoveryClassifiesAMissingListing(t *testing.T) {
 		server := withStubValidator(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(tc.status)
 		})
-		_, err := providerModelsFor(context.Background(), storedLoginContext(now.Add(time.Hour), true, server.URL))
+		_, err := providerModelsFor(context.Background(), gatewayContext(server.URL))
 		if err == nil || errors.Is(err, ports.ErrAgentModelDiscoveryNoListing) != tc.noListing {
 			t.Fatalf("HTTP %d: discovery err = %v, want missing listing = %v", tc.status, err, tc.noListing)
 		}
@@ -232,7 +192,7 @@ func TestProviderCatalogFingerprintFollowsTheStoredToken(t *testing.T) {
 	now := time.Now()
 	pinClaudeNow(t, now)
 	previous := claudeModelAuthReport
-	claudeModelAuthReport = func(context.Context, string, string, map[string]string) (claudeAuthReport, bool) {
+	claudeModelAuthReport = func(context.Context, string, string, map[string]string, string) (claudeAuthReport, bool) {
 		loggedIn := true
 		return claudeAuthReport{LoggedIn: &loggedIn, APIProvider: "firstParty"}, true
 	}
@@ -307,7 +267,7 @@ func TestCurrentStoredLoginReadsOnlyAValidTokenWithoutTheCLI(t *testing.T) {
 func TestProviderCatalogFingerprintKeepsAPIKeyEncoding(t *testing.T) {
 	storedLoginDir(t)
 	previous := claudeModelAuthReport
-	claudeModelAuthReport = func(context.Context, string, string, map[string]string) (claudeAuthReport, bool) {
+	claudeModelAuthReport = func(context.Context, string, string, map[string]string, string) (claudeAuthReport, bool) {
 		loggedIn := true
 		return claudeAuthReport{LoggedIn: &loggedIn}, true
 	}
