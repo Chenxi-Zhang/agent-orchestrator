@@ -159,7 +159,10 @@ export function useArtifactPageEdits({ path, rawUrl, revision, sessionId }: { pa
 		setReloads((count) => count + 1);
 	}), [enqueue, read, t, write]);
 
-	return useMemo(() => ({ change, content, hold, setTyping, shown, stepHistory, unreadable }), [change, content, hold, shown, stepHistory, unreadable]);
+	/** Resolves once every change asked for so far is saved or refused. */
+	const settled = useCallback(() => work.current, []);
+
+	return useMemo(() => ({ change, content, hold, setTyping, settled, shown, stepHistory, unreadable }), [change, content, hold, settled, shown, stepHistory, unreadable]);
 }
 
 export type ArtifactPageEdits = ReturnType<typeof useArtifactPageEdits>;
