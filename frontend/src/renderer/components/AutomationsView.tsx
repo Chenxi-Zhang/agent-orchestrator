@@ -595,12 +595,13 @@ function AutomationRow({ rowKey, item, projectName, hostLabel, selected, onSelec
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage;
 	const scheduleLabel = useScheduleLabel();
+	const waiting = item.latestRun?.status === "pending" && item.latestRun.errorMessage === "Needs sign-in";
 	const failed = item.enabled && item.latestRun?.status === "failed";
 	const failedAt = item.latestRun?.finishedAt ?? item.latestRun?.scheduledFor;
 	return <article>
 		<Pressable id={automationRowId(rowKey)} aria-expanded={selected} aria-controls={selected ? AUTOMATION_DETAILS_ID : undefined} onClick={onSelect}
 			className={cn("flex w-full min-w-0 items-center gap-3 rounded-md px-2 py-2.5 text-start", selected ? "bg-interactive-hover" : "hover:bg-interactive-hover")}>
-			<StatusMark state={!item.enabled ? "paused" : failed ? "failed" : item.latestRun ? "ran" : "waiting"} />
+			<StatusMark state={waiting ? "waiting" : !item.enabled ? "paused" : failed ? "failed" : item.latestRun ? "ran" : "waiting"} />
 			<div className="min-w-0 flex-1">
 				<h2 className="flex min-w-0 items-center gap-1.5 text-control font-medium leading-5 text-foreground">
 					<span className="truncate">{item.displayName}</span>
@@ -613,7 +614,7 @@ function AutomationRow({ rowKey, item, projectName, hostLabel, selected, onSelec
 				</p>
 			</div>
 			<span className={cn("sr-only shrink-0 text-caption tabular-nums @md:not-sr-only", failed ? "text-destructive" : item.enabled ? "text-foreground" : "text-muted-foreground")}>
-				{!item.enabled
+				{waiting ? t("settings.connectors.status.needsSignIn") : !item.enabled
 					? t("automations.paused")
 					: failed && failedAt
 						? t("automations.failedOn", { date: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(failedAt)) })
@@ -877,7 +878,7 @@ function AutomationDetails({ item, hostId, hostLabel, projectName, busy, runNowP
 									{runs.data.slice(0, visibleRuns).map((run) => {
 										const failed = run.status === "failed";
 										const duration = run.status === "completed" && run.startedAt && run.finishedAt ? formatDuration(Date.parse(run.finishedAt) - Date.parse(run.startedAt)) : null;
-										const status = duration ?? t(`automations.runStatus.${run.status}`, { defaultValue: run.status });
+										const status = run.status === "pending" && run.errorMessage === "Needs sign-in" ? t("settings.connectors.status.needsSignIn") : duration ?? t(`automations.runStatus.${run.status}`, { defaultValue: run.status });
 										const statusClass = cn("shrink-0 text-xs tabular-nums", failed ? "text-destructive" : "text-muted-foreground");
 										return (
 											<li key={run.id} className="flex min-h-9 items-center gap-2.5 py-1.5">
