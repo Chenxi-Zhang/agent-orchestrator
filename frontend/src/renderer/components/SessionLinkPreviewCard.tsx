@@ -1,7 +1,9 @@
 import { limitBoardPullRequests } from "@aoagents/product-ui";
 import { BrowserIcon } from "./icons";
-import { artifactTitle } from "../lib/artifacts";
-import { artifactTypeLabel } from "./artifact-file-icon";
+import { artifactTitle, type ArtifactRow } from "../lib/artifacts";
+import { artifactFileIcon, artifactTypeLabel } from "./artifact-file-icon";
+import { useArtifactCardType } from "../hooks/useArtifactCardType";
+import { SlideDeckThumbnail } from "./SlideDeckThumbnail";
 import { mediaCrossOrigin } from "../lib/file-media";
 import { useContext, useMemo, useState } from "react";
 import { QueryClientContext, useQuery } from "@tanstack/react-query";
@@ -298,22 +300,28 @@ function ArtifactMarkdownPreview({ source, clamp }: { source: string; clamp: "sh
 	);
 }
 
+const artifactRow = (artifact: SessionArtifact, session: WorkspaceSession): ArtifactRow => ({ ...artifact, sessionId: session.id, sessionTitle: session.title, cloud: session.cloud, hostId: session.hostId });
+
 /** A scaled, non-interactive render of an HTML artifact on its own inline origin. */
-function ArtifactPagePreview({ url, title }: { url: string; title: string }) {
+function ArtifactPagePreview({ url, title, row }: { url: string; title: string; row: ArtifactRow }) {
+	const type = useArtifactCardType(row);
+	const page = (
+		<iframe
+			src={url}
+			title={title}
+			sandbox="allow-scripts allow-same-origin"
+			tabIndex={-1}
+			aria-hidden="true"
+			className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
+			style={{ width: PAGE_PREVIEW_WIDTH, height: PAGE_PREVIEW_HEIGHT, transform: `scale(${PAGE_PREVIEW_SCALE})` }}
+		/>
+	);
 	return (
 		<div
 			className="relative overflow-hidden rounded-sm border border-border bg-background"
 			style={{ height: PAGE_PREVIEW_HEIGHT * PAGE_PREVIEW_SCALE }}
 		>
-			<iframe
-				src={url}
-				title={title}
-				sandbox="allow-scripts allow-same-origin"
-				tabIndex={-1}
-				aria-hidden="true"
-				className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
-				style={{ width: PAGE_PREVIEW_WIDTH, height: PAGE_PREVIEW_HEIGHT, transform: `scale(${PAGE_PREVIEW_SCALE})` }}
-			/>
+			{type === "slides" ? <SlideDeckThumbnail fallback={page} row={row} /> : page}
 		</div>
 	);
 }
@@ -368,7 +376,7 @@ function ArtifactContentPreview({ artifact, session, remote }: { artifact: Sessi
 	// The raw route serves an SVG as image/svg+xml, and an <img> runs none of its scripts.
 	const image = artifact.rawUrl && (isRasterImagePath(artifact.path) || isSvgPath(artifact.path)) ? artifact.rawUrl : undefined;
 	const file = useQuery({ ...sessionArtifactFileQueryOptions(session.id, artifact.path, artifact.rawUrl), enabled: Boolean(artifact.rawUrl) && !page && !image, staleTime: 30_000 });
-	if (page) return <ArtifactPagePreview url={page} title={artifactTitle(artifact.name)} />;
+	if (page) return <ArtifactPagePreview row={artifactRow(artifact, session)} url={page} title={artifactTitle(artifact.name)} />;
 	if (image) return <ArtifactImagePreview name={artifactTitle(artifact.name)} rawUrl={image} updatedAt={artifact.updatedAt} />;
 	if (file.isLoading) return <div className="space-y-1.5"><Skeleton className="h-2.5 w-full" /><Skeleton className="h-2.5 w-5/6" /><Skeleton className="h-2.5 w-2/3" /></div>;
 	const content = file.data && !file.data.binary ? file.data.content : "";
@@ -399,7 +407,8 @@ function ArtifactContentPreview({ artifact, session, remote }: { artifact: Sessi
 
 function ArtifactCardBody({ artifact, session, remote }: { artifact: SessionArtifact; session: WorkspaceSession; remote: boolean }) {
 	const { t } = useTranslation();
-	const Icon = artifact.kind === "html" ? BrowserIcon : tabularDelimiter(artifact.path) ? Sheet : FileText;
+	const type = useArtifactCardType(artifactRow(artifact, session));
+	const Icon = type ? artifactFileIcon(artifact) : artifact.kind === "html" ? BrowserIcon : tabularDelimiter(artifact.path) ? Sheet : FileText;
 	const author = session.kind === "orchestrator" ? t("shell.orchestrator") : session.title;
 	return (
 		<div className="space-y-2" role="status" aria-label={artifactTitle(artifact.name)}>

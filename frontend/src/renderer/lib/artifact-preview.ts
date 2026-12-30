@@ -7,6 +7,8 @@ import {
 } from "../../shared/artifact-snapshot";
 import { sessionArtifactFileQueryOptions } from "../hooks/useSessionWorkspaceFiles";
 import { sessionDeliverables, sessionIsActive, type WorkspaceSession } from "../types/workspace";
+import { readMoreArtifacts } from "../hooks/useMoreArtifacts";
+import { artifactCardType } from "./artifact-card-type";
 import { artifactContentUrl } from "./artifact-content-url";
 import type { ArtifactRow } from "./artifacts";
 import { isDelimitedTextPath } from "./delimited-text";
@@ -92,7 +94,7 @@ export function snapshotThemeKey(): string {
 	return `${document.documentElement.dataset.theme === "light" ? "light" : "dark"}|${document.documentElement.dataset.styleTheme ?? ""}`;
 }
 
-export function artifactSnapshotJob(row: ArtifactRow, appearance: string, size: ArtifactSnapshotSize | undefined): ArtifactSnapshotJob {
+export function artifactSnapshotJob(row: ArtifactRow, appearance: string, size: ArtifactSnapshotSize | undefined, typed = false): ArtifactSnapshotJob {
 	const [theme, styleTheme] = appearance.split("|") as ["light" | "dark", string];
 	return {
 		sessionId: row.sessionId,
@@ -109,6 +111,7 @@ export function artifactSnapshotJob(row: ArtifactRow, appearance: string, size: 
 		theme,
 		styleTheme,
 		size,
+		typed: typed || undefined,
 	};
 }
 
@@ -178,9 +181,9 @@ export async function markSnapshotRendered(url: string, accountBound = false) {
 	if (!gaveUp(url)) setStatus(url, "ready");
 }
 
-export function warmArtifactSnapshot(row: ArtifactRow, size?: ArtifactSnapshotSize): void {
+export function warmArtifactSnapshot(row: ArtifactRow, size?: ArtifactSnapshotSize, typed = false): void {
 	if (typeof Image === "undefined" || row.cloud || (row.hostId && row.hostId !== LOCAL_HOST)) return;
-	const job = artifactSnapshotJob(row, snapshotThemeKey(), size);
+	const job = artifactSnapshotJob(row, snapshotThemeKey(), size, typed);
 	if (isAccountBoundSnapshot(job)) return;
 	const url = artifactSnapshotUrl(job);
 	if (statuses.get(url) === "missing") return;
@@ -231,6 +234,7 @@ export function warmSessionArtifactPreviews(
 		else activeDownscaleController = controller;
 		downscaleSignal = controller.signal;
 	}
+	const moreArtifacts = readMoreArtifacts(queryClient);
 	for (const artifact of items) {
 		const row: ArtifactRow = {
 			...artifact,
@@ -239,9 +243,10 @@ export function warmSessionArtifactPreviews(
 			...(hostId ? { hostId } : {}),
 		};
 		if (artifact.kind === "html") {
-			warmArtifactSnapshot(row, "16:10");
-			warmArtifactSnapshot(row, "5:4");
-			warmArtifactSnapshot(row, "16:9");
+			const typed = artifactCardType(row, moreArtifacts) !== undefined;
+			warmArtifactSnapshot(row, "16:10", typed);
+			warmArtifactSnapshot(row, "5:4", typed);
+			warmArtifactSnapshot(row, "16:9", typed);
 			continue;
 		}
 		warmArtifactSnapshot(row, "16:9");
