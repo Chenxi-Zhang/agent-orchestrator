@@ -212,6 +212,12 @@ function createDeckMode(notify, textEdit, picking, pathOf) {
     observer.observe(document.body, { childList: true });
     notify("ao/deckReady", {});
   }
+  // Two frames after everything has loaded, the slides are painted. The query tells one load of the page from the next.
+  function reportDrawn() {
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () { notify("ao/deckDrawn", { search: location.search }); });
+    });
+  }
   function step(key) {
     return key === "ArrowRight" || key === "ArrowDown" || key === "PageDown" ? "next" :
       key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp" ? "previous" : "";
@@ -352,6 +358,10 @@ function createDeckMode(notify, textEdit, picking, pathOf) {
         (document.head || document.documentElement).appendChild(style);
         if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);
         else ready();
+        if (state.mode === "rail") {
+          if (document.readyState === "complete") reportDrawn();
+          else window.addEventListener("load", reportDrawn, { once: true });
+        }
       }
       var turned = typeof next.index === "number" && next.index !== state.index;
       ["index", "width", "gap", "radius", "inset"].forEach(function (key) { if (typeof next[key] === "number" && isFinite(next[key])) state[key] = next[key]; });
