@@ -160,6 +160,7 @@ import { isSessionLink } from "../../lib/session-links";
 import { ActivityTitle, ArtifactLinkReport, ChatMarkdown, ReplyArtifactCards, SessionLabelLink, TurnArtifactPaths, useChatFileDefaultOpen, UserMarkdown } from "./ChatMarkdown";
 import { HighlightedCode } from "./HighlightedCode";
 import { ProviderMark } from "./ProviderMark";
+import { QuickReplies, QuickReplyStrip } from "./QuickReplyStrip";
 import { BotMessageAction, BotMessageActions, BotReactionMarker, BotReplyPreview, ChatBotIdentity, REPLY_PREFIX } from "./BotMessageActions";
 import { CopyButton } from "./CopyButton";
 import { CHAT_BOX_CLASS, ChatBoxHeader } from "./ChatBox";
@@ -2515,10 +2516,11 @@ export const AssistantMessage = memo(function AssistantMessage({
 	const botAction = useContext(BotMessageAction);
 	const rowBotActions = botAction && !bubble && !live && !renderingStreaming && message.text.trim().length > 0;
 	const showActions = rowCopy || rowBotActions || rollbackReady || retryReady;
+	const offersReplies = useContext(QuickReplies)?.messageId === message.id && !live && !renderingStreaming;
 	// Replies in a row read as one group: a reply that opens or closes on a text
 	// bubble joins the reply beside it (styles.css closes the gap and the corners).
 	const startsOnBubble = bubbleParts?.[0]?.kind === "text" && !firstNew && !timeStamped;
-	const endsOnBubble = bubbleParts?.at(-1)?.kind === "text" && artifactLinks.length === 0 && !beforeActions && !showActions;
+	const endsOnBubble = bubbleParts?.at(-1)?.kind === "text" && artifactLinks.length === 0 && !beforeActions && !showActions && !offersReplies;
 	const selectable = !renderingStreaming && !message.streaming;
 	return (
 		<div
@@ -2610,6 +2612,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 			</ArtifactLinkReport.Provider>
 			</CommandSourceContext.Provider>
 			</div>
+			{offersReplies ? <QuickReplyStrip /> : null}
 			{beforeActions ? <div className="mt-2.5">{beforeActions}</div> : null}
 			{showActions ? (
 				// One action row for the completed answer, not one after every prose
