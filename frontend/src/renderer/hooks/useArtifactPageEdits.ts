@@ -17,6 +17,8 @@ export interface ArtifactPageChange {
 	shown?: () => boolean;
 	/** Made on the page shown, so it is refused once that page has reloaded. */
 	onPage?: boolean;
+	/** `apply` checks what it changes for itself, so it is given a newer file too instead of being refused for it. */
+	rebase?: boolean;
 	onSaved?: () => void;
 	onRefused: () => void;
 	onFailed?: () => void;
@@ -96,17 +98,24 @@ export function useArtifactPageEdits({ path, rawUrl, revision, sessionId }: { pa
 		return () => { current = false; };
 	}, [enqueue, held, read, revision]);
 
-	const change = useCallback(({ apply, shown: isShown, onPage, onSaved, onRefused, onFailed }: ArtifactPageChange) => {
+	const change = useCallback(({ apply, shown: isShown, onPage, rebase, onSaved, onRefused, onFailed }: ArtifactPageChange) => {
 		const from = generation.current;
 		const refuse = () => {
 			onFailed?.();
 			useUiStore.getState().showGlobalToast(t("artifacts.editText.failed"), t("artifacts.editText.changedDetail"), "error");
 		};
 		const attempt = async (retry: boolean): Promise<void> => {
-			if ((onPage && from !== generation.current) || nextSeen.current !== null) return refuse();
+			const outdated = () => (onPage && from !== generation.current) || (nextSeen.current !== null && !rebase);
+			if (outdated()) return refuse();
 			const source = await read();
-			if ((onPage && from !== generation.current) || nextSeen.current !== null) return refuse();
-			if (source.fingerprint !== seen.current) {
+			if (outdated()) return refuse();
+			if (source.fingerprint !== seen.current && rebase) {
+				seen.current = source.fingerprint;
+				nextSeen.current = null;
+				past.current = [];
+				future.current = [];
+				setContent(source.content);
+			} else if (source.fingerprint !== seen.current) {
 				nextSeen.current = source.fingerprint;
 				past.current = [];
 				future.current = [];
