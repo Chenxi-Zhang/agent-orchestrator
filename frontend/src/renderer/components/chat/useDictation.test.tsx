@@ -63,13 +63,14 @@ describe("dictation completion before submission", () => {
 		expect(bridge.stop).not.toHaveBeenCalled();
 	});
 
-	it("never shows interim words: the text arrives once, when recognition finishes", () => {
+	it("streams interim words into the composer, then replaces them with the final wording", () => {
 		const { target } = record();
 		emit({ type: "text", text: "change for" });
+		expect(target.onText).toHaveBeenLastCalledWith("change for");
 		emit({ type: "text", text: "change forty" });
-		expect(target.onText).not.toHaveBeenCalled();
+		expect(target.onText).toHaveBeenLastCalledWith("change forty");
 		emit({ type: "end", text: "Change 42." });
-		expect(target.onText).toHaveBeenCalledExactlyOnceWith("Change 42.");
+		expect(target.onText).toHaveBeenLastCalledWith("Change 42.");
 	});
 
 	it("waits through interim results and delivers the final text before allowing send", async () => {
@@ -111,7 +112,7 @@ describe("dictation completion before submission", () => {
 			emit(event);
 			emit({ type: "end", text: "stale final" });
 			await expect(completion).resolves.toBe(false);
-			expect(target.onText).toHaveBeenCalledExactlyOnceWith("latest words");
+			expect(target.onText).toHaveBeenLastCalledWith("latest words");
 			expect(result.current.error).toContain("Your message wasn’t sent");
 			expect(target.onEnd).toHaveBeenCalledWith(true);
 		},
@@ -162,14 +163,18 @@ describe("dictation completion before submission", () => {
 });
 
 describe("dictation sounds", () => {
-	it("plays the opening click as dictation starts, before the microphone opens", () => {
-		const target = { onText: vi.fn(), onEnd: vi.fn() };
-		const { result } = renderHook(() => useDictation(target));
-		const order: string[] = [];
-		sound.play.mockImplementation((kind: string) => order.push(`sound:${kind}`));
-		bridge.start.mockImplementationOnce(async () => void order.push("start"));
+	it("invites speech only once the microphone is live, and says when the engine is still loading", () => {
+		const { result } = renderHook(() => useDictation({ onText: vi.fn(), onEnd: vi.fn() }));
 		act(() => result.current.toggle());
-		expect(order).toEqual(["sound:on", "start"]);
+		expect(result.current.stage).toBe("starting");
+		expect(sound.play).not.toHaveBeenCalled();
+		emit({ type: "listening" });
+		expect(sound.play).toHaveBeenCalledExactlyOnceWith("on");
+		emit({ type: "engine", ready: false });
+		expect(result.current.stage).toBe("loading");
+		expect(result.current.phase).toBe("listening");
+		emit({ type: "engine", ready: true });
+		expect(result.current.stage).toBe("listening");
 	});
 
 	it("plays the closing click only after the microphone has been released", async () => {
@@ -194,8 +199,21 @@ describe("dictation sounds", () => {
 		bridge.start.mockRejectedValueOnce(new Error("No microphone"));
 		const failing = renderHook(() => useDictation({ onText: vi.fn(), onEnd: vi.fn() }));
 		await act(async () => failing.result.current.toggle());
-		expect(sound.play.mock.calls.map(([kind]) => kind)).toEqual(["on"]);
+		expect(sound.play).not.toHaveBeenCalled();
 	});
+});
+
+it("leaves the first Escape to a dialog opened above the composer", () => {
+	const { target } = record();
+	const dialog = document.createElement("div");
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("data-state", "open");
+	document.body.append(dialog);
+	act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+	expect(target.onEnd).not.toHaveBeenCalled();
+	dialog.remove();
+	act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+	expect(target.onEnd).toHaveBeenCalledWith(false);
 });
 
 it("Escape discards dictation and cancels a queued send", async () => {

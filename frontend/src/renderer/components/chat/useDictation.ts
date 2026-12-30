@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { dictationClient } from "../../lib/dictation-client";
+import { dictationStreamingEnabled } from "../../lib/dictation-preferences";
 import { playDictationSound } from "../../lib/dictation-sound";
+import { isDialogOrMenuOpen } from "../../lib/dom-selectors";
 import type { DictationEvent } from "../../../shared/dictation";
 
 import type { DictationPhase } from "../../../shared/dictation-controller";
 
 export type { DictationPhase };
+export type DictationStage = DictationPhase | "loading";
 
 /** How long a recording that is finishing may hold up the next composer's start. */
 const HANDOFF_TIMEOUT_MS = 8000;
@@ -25,13 +28,15 @@ type DictationTarget = {
 };
 
 /**
- * Local dictation for one composer. The transcript lands in the composer once,
- * when the user finishes; microphone levels go straight to the meter (see
- * DictationMeter) so they never re-render the composer. A short click marks
- * dictation opening and closing (see dictation-sound).
+ * Local dictation for one composer. Partial transcripts stream into the
+ * composer as they are recognized, replaced by the final wording; microphone
+ * levels go straight to the meter (see DictationMeter) so they never re-render
+ * the composer. A short click marks dictation opening and closing (see
+ * dictation-sound).
  */
 export function useDictation(target: DictationTarget) {
 	const [phase, setPhase] = useState<DictationPhase>("idle");
+	const [engineLoading, setEngineLoading] = useState(false);
 	const [error, setError] = useState<string>();
 	const targetRef = useRef(target);
 	targetRef.current = target;
@@ -59,6 +64,7 @@ export function useDictation(target: DictationTarget) {
 		unsubscribe.current?.();
 		unsubscribe.current = null;
 		setPhase("idle");
+		setEngineLoading(false);
 		if (awaitingSend.current && keep && !completed) {
 			setError(`${failure ?? "Dictation stopped before it finished."} Your message wasn’t sent. Your draft is still here.`);
 		} else if (failure) {
@@ -78,6 +84,13 @@ export function useDictation(target: DictationTarget) {
 			switch (event.type) {
 				case "listening":
 					setPhase("listening");
+					if (!stopRequested.current) {
+						offSoundPlayed.current = false;
+						playDictationSound("on");
+					}
+					break;
+				case "engine":
+					setEngineLoading(!event.ready);
 					break;
 				case "finishing":
 					stopRequested.current = true;
@@ -85,6 +98,8 @@ export function useDictation(target: DictationTarget) {
 					break;
 				case "text":
 					interim.current = event.text;
+					// The editor replaces the run's letters, so showing every update is safe.
+					if (dictationStreamingEnabled()) targetRef.current.onText(event.text);
 					break;
 				case "end":
 					playOffSoundOnce();
@@ -99,6 +114,8 @@ export function useDictation(target: DictationTarget) {
 					break;
 				case "exit":
 					end(true, false, "Dictation stopped unexpectedly.");
+					break;
+				case "levels":
 					break;
 			}
 		},
@@ -133,6 +150,7 @@ export function useDictation(target: DictationTarget) {
 
 	useLayoutEffect(() => {
 		setPhase("idle");
+		setEngineLoading(false);
 		const onText = targetRef.current.onText;
 		const onEnd = targetRef.current.onEnd;
 		return () => {
@@ -157,15 +175,13 @@ export function useDictation(target: DictationTarget) {
 		interim.current = "";
 		awaitingSend.current = false;
 		stopRequested.current = false;
-		offSoundPlayed.current = false;
+		offSoundPlayed.current = true;
 		const started = ++generation.current;
 		unsubscribe.current = dictationClient.onEvent((event) => {
 			if (generation.current === started && owns()) onEvent(event);
 		});
 		setError(undefined);
 		setPhase("starting");
-		// Played before the microphone opens, so it can never reach the recording.
-		playDictationSound("on");
 		void dictationClient.start().catch((error: unknown) => {
 			if (generation.current !== started) return;
 			end(true, false, error instanceof Error ? error.message : "Could not start dictation.");
@@ -238,6 +254,9 @@ export function useDictation(target: DictationTarget) {
 				return;
 			}
 			if (event.key !== "Escape") return;
+			// A dialog above the composer (a file preview, say) gets the first Escape:
+			// dismissing it must not finish the recording underneath.
+			if (isDialogOrMenuOpen()) return;
 			// Escape belongs to dictation while it runs, not to menus or the page behind.
 			event.preventDefault();
 			event.stopPropagation();
@@ -255,6 +274,7 @@ export function useDictation(target: DictationTarget) {
 
 	return {
 		phase,
+		stage: phase === "listening" && engineLoading ? ("loading" as const) : phase,
 		error,
 		toggle,
 		finish,
