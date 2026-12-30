@@ -729,7 +729,7 @@ export function CloudSessionScreen({ sessionId, orgId: routeOrgId, justMade = fa
 
 	// The blocking request takes the composer's place until it is answered.
 	const chatQuestion = questionInChat(snapshot ?? undefined, Boolean(orchestratorFace));
-	const openAtQuestion = useOpeningQuestion(sessionId, orchestratorFace && snapshot ? snapshot : undefined, conversation.fresh && Boolean(snapshot?.items.length));
+	const openAtQuestion = useOpeningQuestion(sessionId, orchestratorFace && snapshot ? snapshot : undefined, conversation.fresh && Boolean(snapshot?.items.length), conversation.readQuestions);
 	const request = requestDockModel(snapshot ?? undefined, { approval: deciding, input: false, inputInChat: Boolean(chatQuestion) });
 	requestSequence.current = request?.sequence;
 	const requestDismissed = request ? dismissedRequest === request.sequence : false;
