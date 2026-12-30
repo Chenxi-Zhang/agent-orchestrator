@@ -898,7 +898,7 @@ function AutomationDetails({ item, hostId, hostLabel, projectName, busy, runNowP
 														<TooltipTrigger asChild>
 															<Pressable type="button" aria-label={`${status}: ${run.errorMessage}`} className={cn("text-center", GHOST_PILL_CLASS, statusClass, "-mx-1.5 inline-flex h-control-sm items-center gap-1 rounded-md px-1.5 outline-none")}>
 																{status}
-																<CircleAlert aria-hidden="true" className="size-icon-sm text-destructive" />
+																{run.status === "pending" ? <Clock aria-hidden="true" className="size-icon-sm" /> : <CircleAlert aria-hidden="true" className="size-icon-sm text-destructive" />}
 															</Pressable>
 														</TooltipTrigger>
 														<TooltipContent side="left" className="max-w-72 break-words">{run.errorMessage}</TooltipContent>
